@@ -138,7 +138,7 @@ Both run on Monday mornings and label their pull requests `dependencies`.
 
 ## Using the console
 
-- Select a machine and choose **Open Console** (⌘↩). Each machine gets its own window; ⌃⌘F toggles full screen. The toolbar stays visible in full screen; **View → Hide Toolbar in Full Screen** (⌃⌘T) hides it so the video fills the display, or brings it back; move the pointer to the top edge to reach the menu bar.
+- Select a machine and choose **Open Console** (⌘↩). Each machine gets its own window; ⌃⌘F toggles full screen. The toolbar stays visible in full screen, with the video below it. **View → Auto-Hide Toolbar in Full Screen** (⌃⌘T) hides it so the video fills the display; move the pointer to the top edge and the toolbar slides in over the video, then hides again when you move back down.
 - **Absolute mouse**: the pointer follows your cursor. **Relative mouse**: click the video to capture the cursor, press Control+Option to release it. The mode is saved per machine (per Switch port).
 - While the console has focus, Command shortcuts go to the remote machine (⌘ is sent as the Windows/Super key). macOS keeps a few for itself, such as ⌘Tab; use the **Send Keys** menu for Ctrl+Alt+Del and similar.
 - **Send Keys** has a library of common combinations for Windows (Ctrl+Alt+Del, Win+L, Ctrl+Shift+Esc…), macOS (⌥⌘Esc, ⌃⌘Q, ⌘Tab…) and Linux (Ctrl+Alt+F1–F7, Super+L, Magic SysRq including REISUB). Make your own with **Edit My Key Combos…** (or Settings > Key Combos): keys such as `ctrl+alt+f2`, or several steps separated by commas, such as `f2, enter`. They work on every device type.

@@ -25,7 +25,7 @@ enum ConsolePreferences {
     private static let videoModeKey = "console.videoMode"
     private static let volumeKey = "console.volume"
     private static let mutedKey = "console.muted"
-    /// Whether the toolbar is hidden while a console is in full screen. Off (toolbar shown) unless turned on.
+    /// Whether the toolbar auto-hides while a console is in full screen, sliding in from the top edge. Off (toolbar stays) unless turned on.
     static let hideToolbarInFullScreenKey = "console.hideToolbarInFullScreen"
 
     static var videoMode: VideoMode {
@@ -68,6 +68,8 @@ final class ConsoleModel {
     var mouseCaptured = false
     /// True while this console's window is in full screen.
     var isFullScreen = false
+    /// True while the auto-hiding full-screen toolbar has slid in (pointer at the top edge).
+    var toolbarRevealed = false
     /// Shows the virtual media panel over this console.
     var showingMedia = false
     /// Shows the editor for the user's own key combinations.

@@ -224,7 +224,7 @@ private struct GeneralSettingsView: View {
     var body: some View {
         Form {
             Toggle("Show KVM Console in the menu bar", isOn: $showMenuBarExtra)
-            Toggle("Hide the console toolbar in full screen", isOn: $hideToolbarInFullScreen)
+            Toggle("Auto-hide the console toolbar in full screen", isOn: $hideToolbarInFullScreen)
             Section("USB KVMs") {
                 Toggle("Add Openterface KVMs when they're plugged in", isOn: $autoAddUSB)
                     .onChange(of: autoAddUSB) { _, on in if on { model.refreshUSB() } }

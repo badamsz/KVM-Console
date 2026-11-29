@@ -14,6 +14,8 @@ struct ConsoleVideoView: NSViewRepresentable {
     let videoSize: CGSize
     let mouseMode: MouseMode
     let captured: Bool
+    /// Whether the toolbar hides in full screen and slides in from the top edge.
+    let autoHideToolbar: Bool
 
     func makeNSView(context: Context) -> ConsoleNSView {
         ConsoleNSView(model: model)
@@ -23,6 +25,7 @@ struct ConsoleVideoView: NSViewRepresentable {
         view.display(frame: frame)
         view.setLiveView(liveView, videoSize: videoSize)
         view.apply(mouseMode: mouseMode, captured: captured)
+        view.setAutoHideToolbar(autoHideToolbar)
     }
 
     static func dismantleNSView(_ view: ConsoleNSView, coordinator: ()) {
@@ -80,8 +83,170 @@ final class ConsoleNSView: NSView {
 
     override func layout() {
         super.layout()
-        videoLayer.frame = bounds
+        topInset = wantedTopInset()
+        videoLayer.frame = contentRect
         liveView?.frame = videoRect()
+    }
+
+    // MARK: Full-screen toolbar
+
+    /// Height of the top of this view that the toolbar covers.
+    private var topInset: CGFloat = 0
+    /// The title bar container and the window it was in when observed. AppKit
+    /// moves the same view into a separate window in full screen, so both count.
+    private var observedTitlebar: (view: NSView, window: NSWindow?)?
+
+    /// The part of the view the video may use: everything below the toolbar.
+    private var contentRect: CGRect {
+        var rect = bounds
+        let inset = min(topInset, rect.height)
+        rect.origin.y += inset // flipped: y grows downwards
+        rect.size.height -= inset
+        return rect
+    }
+
+    /// In full screen AppKit moves the toolbar into a window of its own that
+    /// floats over the content, and SwiftUI's safe area doesn't include it, so
+    /// the top of the video would sit underneath. This measures how much of
+    /// this view the title bar and toolbar cover.
+    private func titlebarOverlap() -> CGFloat {
+        guard let window, window.styleMask.contains(.fullScreen),
+              let titlebar = titlebarContainer(), let barWindow = titlebar.window,
+              barWindow.isVisible, !titlebar.isHidden, titlebar.alphaValue > 0 else { return 0 }
+        let barRect = barWindow.convertToScreen(titlebar.convert(titlebar.bounds, to: nil))
+        let ownRect = window.convertToScreen(convert(bounds, to: nil))
+        let overlap = ownRect.intersection(barRect)
+        return overlap.isNull ? 0 : max(0, overlap.height.rounded(.up))
+    }
+
+    /// How far down to lay out the video. When the toolbar auto-hides it
+    /// slides in over the video instead, so the video only stays clear of a
+    /// menu bar that doesn't hide.
+    private func wantedTopInset() -> CGFloat {
+        autoHideToolbar ? menuBarOverlap() : titlebarOverlap()
+    }
+
+    /// How much of the top of this view sits under a menu bar that stays on
+    /// screen in full screen (System Settings can keep it from hiding). The
+    /// pointer can't reach this view's top edge through it, so the flyout
+    /// toolbar opens at its bottom edge instead.
+    private func menuBarOverlap() -> CGFloat {
+        guard let window, window.styleMask.contains(.fullScreen), let screen = window.screen else { return 0 }
+        let ownTop = window.convertToScreen(convert(bounds, to: nil)).maxY
+        return max(0, (ownTop - screen.visibleFrame.maxY).rounded(.up))
+    }
+
+    /// True when the pointer is at the top edge of the part of the screen the
+    /// video can be reached in (just below the menu bar when it stays shown).
+    private func pointerAtTopEdge(_ event: NSEvent) -> Bool {
+        convert(event.locationInWindow, from: nil).y <= menuBarOverlap() + 3 // flipped: 0 is the top
+    }
+
+    /// The view that holds the title bar and toolbar (the traffic lights' container).
+    private func titlebarContainer() -> NSView? {
+        guard let titlebar = window?.standardWindowButton(.closeButton)?.superview else { return nil }
+        return titlebar.superview ?? titlebar
+    }
+
+    /// Follows the toolbar as it moves, resizes or changes windows, so the
+    /// video is laid out again.
+    private func observeTitlebar() {
+        let titlebar = titlebarContainer()
+        if let observed = observedTitlebar, observed.view === titlebar, observed.window === titlebar?.window { return }
+        let center = NotificationCenter.default
+        if let old = observedTitlebar {
+            center.removeObserver(self, name: NSView.frameDidChangeNotification, object: old.view)
+            if let oldWindow = old.window, oldWindow !== window {
+                center.removeObserver(self, name: NSWindow.didMoveNotification, object: oldWindow)
+                center.removeObserver(self, name: NSWindow.didResizeNotification, object: oldWindow)
+            }
+        }
+        observedTitlebar = titlebar.map { (view: $0, window: $0.window) }
+        guard let titlebar else { return }
+        titlebar.postsFrameChangedNotifications = true
+        center.addObserver(self, selector: #selector(toolbarGeometryChanged),
+                           name: NSView.frameDidChangeNotification, object: titlebar)
+        if let barWindow = titlebar.window, barWindow !== window {
+            center.addObserver(self, selector: #selector(toolbarGeometryChanged),
+                               name: NSWindow.didMoveNotification, object: barWindow)
+            center.addObserver(self, selector: #selector(toolbarGeometryChanged),
+                               name: NSWindow.didResizeNotification, object: barWindow)
+        }
+    }
+
+    /// Lays the video out again if the toolbar now covers a different amount.
+    @objc private func toolbarGeometryChanged() {
+        observeTitlebar()
+        if wantedTopInset() != topInset { needsLayout = true }
+    }
+
+    /// AppKit finishes moving the toolbar some time after full screen starts
+    /// or the toolbar is shown, so measure again over the next second.
+    private func remeasureSoon() {
+        toolbarGeometryChanged()
+        for delay in [0.0, 0.15, 0.4, 1.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.toolbarGeometryChanged()
+            }
+        }
+    }
+
+    // MARK: Auto-hiding toolbar
+
+    /// With View > Auto-Hide Toolbar in Full Screen on, the toolbar is hidden
+    /// in full screen and slides in over the video while the pointer is at
+    /// the top edge, then hides again once the pointer moves back down.
+    private var autoHideToolbar = false
+
+    func setAutoHideToolbar(_ on: Bool) {
+        guard on != autoHideToolbar else { return }
+        autoHideToolbar = on
+        if !on { model.toolbarRevealed = false }
+        remeasureSoon()
+    }
+
+    private var revealTicks = 0
+
+    /// Checks the pointer's place on screen every 50 ms. Over the menu bar or
+    /// the toolbar this view gets no mouse events, so polling is what reliably
+    /// opens the flyout at the top edge and closes it after the pointer leaves.
+    private func pollToolbarReveal() {
+        guard autoHideToolbar, model.isFullScreen, !captured, let window, let screen = window.screen else {
+            if model.toolbarRevealed, !autoHideToolbar || !model.isFullScreen { model.toolbarRevealed = false }
+            return
+        }
+        // Leave it alone while a sheet is up, a button is held, or a menu from
+        // the toolbar or menu bar is open (menus run the event-tracking mode).
+        guard window.isKeyWindow, window.attachedSheet == nil, NSEvent.pressedMouseButtons == 0,
+              RunLoop.current.currentMode != .eventTracking else { return }
+        let pointer = NSEvent.mouseLocation
+        let ownRect = window.convertToScreen(convert(bounds, to: nil))
+        guard pointer.x >= ownRect.minX, pointer.x <= ownRect.maxX else { return }
+        if !model.toolbarRevealed {
+            // The top edge is the bottom of a menu bar that stays shown, or the screen's top.
+            let topEdge = min(ownRect.maxY, screen.visibleFrame.maxY)
+            if pointer.y >= topEdge - 3 { model.toolbarRevealed = true }
+        } else {
+            let barBottom = ownRect.maxY - max(titlebarOverlap(), menuBarOverlap() + 52)
+            if pointer.y < barBottom - 24 { model.toolbarRevealed = false }
+        }
+    }
+
+    /// Shows or hides the flyout toolbar as the pointer moves over the video.
+    private func updateToolbarReveal(for event: NSEvent) {
+        guard autoHideToolbar, model.isFullScreen, !captured else {
+            if model.toolbarRevealed { model.toolbarRevealed = false }
+            return
+        }
+        if !model.toolbarRevealed {
+            if pointerAtTopEdge(event) { model.toolbarRevealed = true }
+        } else {
+            let y = convert(event.locationInWindow, from: nil).y // flipped: 0 is the top edge
+            // The pointer only reaches this view below the toolbar; leave some
+            // room so the bar doesn't vanish while it's still sliding in.
+            let barHeight = max(titlebarOverlap(), menuBarOverlap() + 52)
+            if y > barHeight + 24 { model.toolbarRevealed = false }
+        }
     }
 
     /// All input is handled here, never by the video subview.
@@ -121,6 +286,7 @@ final class ConsoleNSView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         NotificationCenter.default.removeObserver(self)
+        observedTitlebar = nil
         guard let window else {
             model.windowIsKey(false)
             releaseEverything()
@@ -134,11 +300,20 @@ final class ConsoleNSView: NSView {
                                                name: NSWindow.didEnterFullScreenNotification, object: window)
         NotificationCenter.default.addObserver(self, selector: #selector(fullScreenChanged(_:)),
                                                name: NSWindow.willExitFullScreenNotification, object: window)
+        NotificationCenter.default.addObserver(self, selector: #selector(fullScreenSettled),
+                                               name: NSWindow.didEnterFullScreenNotification, object: window)
+        NotificationCenter.default.addObserver(self, selector: #selector(fullScreenSettled),
+                                               name: NSWindow.didExitFullScreenNotification, object: window)
+        NotificationCenter.default.addObserver(self, selector: #selector(fullScreenSettled),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(keyWindowChanged(_:)),
                                                name: NSWindow.didBecomeKeyNotification, object: window)
         NotificationCenter.default.addObserver(self, selector: #selector(keyWindowChanged(_:)),
                                                name: NSWindow.didResignKeyNotification, object: window)
         model.isFullScreen = window.styleMask.contains(.fullScreen)
+        observeTitlebar()
+        remeasureSoon()
+        needsLayout = true
         model.windowIsKey(window.isKeyWindow)
         window.makeFirstResponder(self)
         startMoveTimer()
@@ -154,6 +329,13 @@ final class ConsoleNSView: NSView {
 
     @objc private func fullScreenChanged(_ note: Notification) {
         model.isFullScreen = note.name == NSWindow.didEnterFullScreenNotification
+        model.toolbarRevealed = false
+    }
+
+    /// The toolbar changes windows on the way in and out of full screen.
+    @objc private func fullScreenSettled() {
+        remeasureSoon()
+        needsLayout = true
     }
 
     override func resignFirstResponder() -> Bool {
@@ -221,6 +403,11 @@ final class ConsoleNSView: NSView {
     }
 
     override func mouseExited(with event: NSEvent) {
+        // Leaving through the top edge (into the menu bar) reveals the flyout toolbar too.
+        if autoHideToolbar, model.isFullScreen, !captured, !model.toolbarRevealed,
+           pointerAtTopEdge(event) {
+            model.toolbarRevealed = true
+        }
         if !captured { showCursor() }
     }
 
@@ -229,8 +416,9 @@ final class ConsoleNSView: NSView {
     /// The rectangle the video occupies inside this view (aspect fit).
     private func videoRect() -> CGRect {
         let size = model.videoSize
-        guard size.width > 0, size.height > 0, bounds.width > 0, bounds.height > 0 else { return .zero }
-        return AVMakeRect(aspectRatio: size, insideRect: bounds)
+        let area = contentRect
+        guard size.width > 0, size.height > 0, area.width > 0, area.height > 0 else { return .zero }
+        return AVMakeRect(aspectRatio: size, insideRect: area)
     }
 
     /// Converts an event location to video pixels (origin top-left).
@@ -263,6 +451,8 @@ final class ConsoleNSView: NSView {
     }
 
     private func flushMovement() {
+        revealTicks += 1
+        if revealTicks >= 5 { revealTicks = 0; pollToolbarReveal() }
         if let point = pendingMove {
             pendingMove = nil
             model.mouseMove(toVideoPoint: point)
@@ -276,6 +466,9 @@ final class ConsoleNSView: NSView {
     }
 
     private func handleMove(_ event: NSEvent) {
+        updateToolbarReveal(for: event)
+        // Backstop for toolbar moves AppKit doesn't announce.
+        if wantedTopInset() != topInset { needsLayout = true }
         if mouseMode == .relative {
             guard captured else { return }
             pendingDX += event.deltaX
