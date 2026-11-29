@@ -80,6 +80,8 @@ private struct ConsoleContent: View {
         }
         // In full screen the toolbar stays above the video by default; View > Auto-Hide Toolbar in Full Screen
         // gives the video the whole display and slides the toolbar in from the top edge (see ConsoleNSView).
+        .toolbar(model.isFullScreen && hideToolbarInFullScreen && !model.toolbarRevealed ? .hidden : .automatic,
+                 for: .windowToolbar)
         .toolbar {
             ToolbarItemGroup {
                 Picker("Mouse", selection: Binding(get: { model.mouseMode }, set: { model.setMouseMode($0) })) {

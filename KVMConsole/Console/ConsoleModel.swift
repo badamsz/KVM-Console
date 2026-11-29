@@ -68,6 +68,8 @@ final class ConsoleModel {
     var mouseCaptured = false
     /// True while this console's window is in full screen.
     var isFullScreen = false
+    /// True while the auto-hiding full-screen toolbar has slid in (pointer at the top edge).
+    var toolbarRevealed = false
     /// Shows the virtual media panel over this console.
     var showingMedia = false
     /// Shows the editor for the user's own key combinations.

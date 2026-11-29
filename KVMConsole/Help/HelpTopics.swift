@@ -93,7 +93,7 @@ extension HelpTopic {
         Select a machine and choose **File > Open Console** (⌘↩), double-click the screen picture on its page, or use **Open Console** in the menu bar item. Each machine gets its own console window; opening it again brings that window forward.
 
         ## Full screen
-        Press ⌃⌘F or the full-screen button in the toolbar. The toolbar stays visible in full screen, with the picture below it. **View > Auto-Hide Toolbar in Full Screen** (⌃⌘T) hides it so the picture fills the display; move the pointer to the top edge and the toolbar and menu bar slide in over the picture.
+        Press ⌃⌘F or the full-screen button in the toolbar. The toolbar stays visible in full screen, with the picture below it. **View > Auto-Hide Toolbar in Full Screen** (⌃⌘T) hides it so the picture fills the display; move the pointer to the top edge and the toolbar slides in over the picture, then hides again when you move back down.
 
         ## The toolbar
         - **Mouse**: absolute or relative. See [Keyboard and Mouse](help:keyboard-mouse).

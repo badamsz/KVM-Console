@@ -83,7 +83,7 @@ final class ConsoleNSView: NSView {
 
     override func layout() {
         super.layout()
-        topInset = toolbarOverlap()
+        topInset = wantedTopInset()
         videoLayer.frame = contentRect
         liveView?.frame = videoRect()
     }
@@ -92,7 +92,9 @@ final class ConsoleNSView: NSView {
 
     /// Height of the top of this view that the toolbar covers.
     private var topInset: CGFloat = 0
-    private var observedTitlebar: NSView?
+    /// The title bar container and the window it was in when observed. AppKit
+    /// moves the same view into a separate window in full screen, so both count.
+    private var observedTitlebar: (view: NSView, window: NSWindow?)?
 
     /// The part of the view the video may use: everything below the toolbar.
     private var contentRect: CGRect {
@@ -106,19 +108,21 @@ final class ConsoleNSView: NSView {
     /// In full screen AppKit moves the toolbar into a window of its own that
     /// floats over the content, and SwiftUI's safe area doesn't include it, so
     /// the top of the video would sit underneath. This measures how much of
-    /// this view the toolbar covers. When the menu bar and toolbar auto-hide,
-    /// the toolbar only slides in while the pointer is at the top edge, so the
-    /// video keeps the whole display rather than jumping down each time.
-    private func toolbarOverlap() -> CGFloat {
+    /// this view the title bar and toolbar cover.
+    private func titlebarOverlap() -> CGFloat {
         guard let window, window.styleMask.contains(.fullScreen),
               let titlebar = titlebarContainer(), let barWindow = titlebar.window,
               barWindow.isVisible, !titlebar.isHidden, titlebar.alphaValue > 0 else { return 0 }
-        let options = NSApp.currentSystemPresentationOptions
-        if options.contains(.autoHideToolbar) || options.contains(.autoHideMenuBar) { return 0 }
         let barRect = barWindow.convertToScreen(titlebar.convert(titlebar.bounds, to: nil))
         let ownRect = window.convertToScreen(convert(bounds, to: nil))
         let overlap = ownRect.intersection(barRect)
         return overlap.isNull ? 0 : max(0, overlap.height.rounded(.up))
+    }
+
+    /// How far down to lay out the video. When the toolbar auto-hides it
+    /// slides in over the video instead, so the video keeps the whole display.
+    private func wantedTopInset() -> CGFloat {
+        autoHideToolbar ? 0 : titlebarOverlap()
     }
 
     /// The view that holds the title bar and toolbar (the traffic lights' container).
@@ -127,19 +131,20 @@ final class ConsoleNSView: NSView {
         return titlebar.superview ?? titlebar
     }
 
-    /// Follows the toolbar as it moves or resizes, so the video is laid out again.
+    /// Follows the toolbar as it moves, resizes or changes windows, so the
+    /// video is laid out again.
     private func observeTitlebar() {
         let titlebar = titlebarContainer()
-        guard titlebar !== observedTitlebar else { return }
+        if let observed = observedTitlebar, observed.view === titlebar, observed.window === titlebar?.window { return }
         let center = NotificationCenter.default
         if let old = observedTitlebar {
-            center.removeObserver(self, name: NSView.frameDidChangeNotification, object: old)
+            center.removeObserver(self, name: NSView.frameDidChangeNotification, object: old.view)
             if let oldWindow = old.window, oldWindow !== window {
                 center.removeObserver(self, name: NSWindow.didMoveNotification, object: oldWindow)
                 center.removeObserver(self, name: NSWindow.didResizeNotification, object: oldWindow)
             }
         }
-        observedTitlebar = titlebar
+        observedTitlebar = titlebar.map { (view: $0, window: $0.window) }
         guard let titlebar else { return }
         titlebar.postsFrameChangedNotifications = true
         center.addObserver(self, selector: #selector(toolbarGeometryChanged),
@@ -152,52 +157,52 @@ final class ConsoleNSView: NSView {
         }
     }
 
+    /// Lays the video out again if the toolbar now covers a different amount.
     @objc private func toolbarGeometryChanged() {
-        if toolbarOverlap() != topInset { needsLayout = true }
+        observeTitlebar()
+        if wantedTopInset() != topInset { needsLayout = true }
+    }
+
+    /// AppKit finishes moving the toolbar some time after full screen starts
+    /// or the toolbar is shown, so measure again over the next second.
+    private func remeasureSoon() {
+        toolbarGeometryChanged()
+        for delay in [0.0, 0.15, 0.4, 1.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.toolbarGeometryChanged()
+            }
+        }
     }
 
     // MARK: Auto-hiding toolbar
 
+    /// With View > Auto-Hide Toolbar in Full Screen on, the toolbar is hidden
+    /// in full screen and slides in over the video while the pointer is at
+    /// the top edge, then hides again once the pointer moves back down.
     private var autoHideToolbar = false
-    /// The app's presentation options from before this view asked for an
-    /// auto-hiding toolbar, put back when that's turned off or full screen ends.
-    private var savedPresentationOptions: NSApplication.PresentationOptions?
 
     func setAutoHideToolbar(_ on: Bool) {
         guard on != autoHideToolbar else { return }
         autoHideToolbar = on
-        applyPresentationOptions()
+        if !on { model.toolbarRevealed = false }
+        remeasureSoon()
     }
 
-    /// With the setting on, the toolbar in full screen hides like the menu bar
-    /// and slides in over the video while the pointer is at the top edge.
-    /// Otherwise it stays put and the video sits below it.
-    private func applyPresentationOptions() {
-        guard let window, window.styleMask.contains(.fullScreen), window.isKeyWindow, NSApp.isActive else { return }
-        if autoHideToolbar {
-            let saved = savedPresentationOptions ?? NSApp.presentationOptions
-            // A hidden menu bar already takes the toolbar with it.
-            guard !saved.contains(.hideMenuBar) else { return }
-            savedPresentationOptions = saved
-            // AppKit rejects an auto-hiding toolbar without an auto-hiding menu bar,
-            // and an auto-hiding menu bar unless the Dock hides too.
-            var wanted = saved.union([.fullScreen, .autoHideMenuBar, .autoHideToolbar])
-            if !wanted.contains(.hideDock) { wanted.insert(.autoHideDock) }
-            if NSApp.presentationOptions != wanted { NSApp.presentationOptions = wanted }
+    /// Shows or hides the flyout toolbar as the pointer moves over the video.
+    private func updateToolbarReveal(for event: NSEvent) {
+        guard autoHideToolbar, model.isFullScreen, !captured else {
+            if model.toolbarRevealed { model.toolbarRevealed = false }
+            return
+        }
+        let y = convert(event.locationInWindow, from: nil).y // flipped: 0 is the top edge
+        if !model.toolbarRevealed {
+            if y <= 2 { model.toolbarRevealed = true }
         } else {
-            restorePresentationOptions()
+            // The pointer only reaches this view below the toolbar; leave some
+            // room so the bar doesn't vanish while it's still sliding in.
+            let barHeight = max(titlebarOverlap(), 52)
+            if y > barHeight + 24 { model.toolbarRevealed = false }
         }
-        // AppKit moves the toolbar a moment later, so measure again after it has.
-        DispatchQueue.main.async { [weak self] in
-            self?.observeTitlebar()
-            self?.needsLayout = true
-        }
-    }
-
-    private func restorePresentationOptions() {
-        guard let saved = savedPresentationOptions else { return }
-        savedPresentationOptions = nil
-        if NSApp.presentationOptions != saved { NSApp.presentationOptions = saved }
     }
 
     /// All input is handled here, never by the video subview.
@@ -263,7 +268,7 @@ final class ConsoleNSView: NSView {
                                                name: NSWindow.didResignKeyNotification, object: window)
         model.isFullScreen = window.styleMask.contains(.fullScreen)
         observeTitlebar()
-        applyPresentationOptions()
+        remeasureSoon()
         needsLayout = true
         model.windowIsKey(window.isKeyWindow)
         window.makeFirstResponder(self)
@@ -275,22 +280,17 @@ final class ConsoleNSView: NSView {
     }
 
     @objc private func keyWindowChanged(_ note: Notification) {
-        let isKey = note.name == NSWindow.didBecomeKeyNotification
-        model.windowIsKey(isKey)
-        // Presentation options belong to the app, so each full-screen console
-        // applies its own while it's the key window.
-        if isKey { applyPresentationOptions() } else { restorePresentationOptions() }
+        model.windowIsKey(note.name == NSWindow.didBecomeKeyNotification)
     }
 
     @objc private func fullScreenChanged(_ note: Notification) {
         model.isFullScreen = note.name == NSWindow.didEnterFullScreenNotification
-        if note.name == NSWindow.willExitFullScreenNotification { restorePresentationOptions() }
+        model.toolbarRevealed = false
     }
 
     /// The toolbar changes windows on the way in and out of full screen.
     @objc private func fullScreenSettled() {
-        applyPresentationOptions()
-        observeTitlebar()
+        remeasureSoon()
         needsLayout = true
     }
 
@@ -359,6 +359,11 @@ final class ConsoleNSView: NSView {
     }
 
     override func mouseExited(with event: NSEvent) {
+        // Leaving through the top edge (into the menu bar) reveals the flyout toolbar too.
+        if autoHideToolbar, model.isFullScreen, !captured, !model.toolbarRevealed,
+           convert(event.locationInWindow, from: nil).y <= 2 {
+            model.toolbarRevealed = true
+        }
         if !captured { showCursor() }
     }
 
@@ -415,6 +420,9 @@ final class ConsoleNSView: NSView {
     }
 
     private func handleMove(_ event: NSEvent) {
+        updateToolbarReveal(for: event)
+        // Backstop for toolbar moves AppKit doesn't announce.
+        if wantedTopInset() != topInset { needsLayout = true }
         if mouseMode == .relative {
             guard captured else { return }
             pendingDX += event.deltaX
