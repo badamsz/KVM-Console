@@ -72,7 +72,7 @@ struct AppCommands: Commands {
                 .keyboardShortcut("r", modifiers: [.control, .command])
         }
         CommandGroup(after: .toolbar) {
-            Toggle("Hide Toolbar in Full Screen", isOn: $hideToolbarInFullScreen)
+            Toggle("Auto-Hide Toolbar in Full Screen", isOn: $hideToolbarInFullScreen)
                 .keyboardShortcut("t", modifiers: [.command, .control])
         }
         // Replaces the default item, which would say help isn't available. The

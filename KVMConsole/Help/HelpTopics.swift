@@ -93,7 +93,7 @@ extension HelpTopic {
         Select a machine and choose **File > Open Console** (⌘↩), double-click the screen picture on its page, or use **Open Console** in the menu bar item. Each machine gets its own console window; opening it again brings that window forward.
 
         ## Full screen
-        Press ⌃⌘F or the full-screen button in the toolbar. The toolbar stays visible in full screen; **View > Hide Toolbar in Full Screen** (⌃⌘T) hides it so the picture fills the display. Move the pointer to the top edge to reach the menu bar.
+        Press ⌃⌘F or the full-screen button in the toolbar. The toolbar stays visible in full screen, with the picture below it. **View > Auto-Hide Toolbar in Full Screen** (⌃⌘T) hides it so the picture fills the display; move the pointer to the top edge and the toolbar and menu bar slide in over the picture.
 
         ## The toolbar
         - **Mouse**: absolute or relative. See [Keyboard and Mouse](help:keyboard-mouse).
@@ -388,7 +388,7 @@ extension HelpTopic {
         A machine's page shows a still picture of its screen. **Refresh** takes a new one, and double-clicking it opens the console. A PiKVM only runs its video while someone is watching, so a refresh can take a few seconds while the video starts. Behind a PiKVM Switch, only the active port can be refreshed.
 
         ## Settings
-        **KVM Console > Settings…** (⌘,) has two options: showing the menu bar item, and hiding the console toolbar in full screen.
+        **KVM Console > Settings…** (⌘,) has two options: showing the menu bar item, and auto-hiding the console toolbar in full screen.
         """)
 
     static let aiAgents = HelpTopic(
@@ -444,7 +444,7 @@ extension HelpTopic {
         = ⌃⌘I | Virtual media (ISO images)
         = ⌃⌘R | Reconnect the video
         = ⌃⌘F | Enter or leave full screen
-        = ⌃⌘T | Hide or show the toolbar in full screen
+        = ⌃⌘T | Auto-hide the toolbar in full screen, or keep it
         = ⌥⌘V | Paste the clipboard as typing
         = ⇧⌥⌘V | Paste the clipboard as formatted typing, for code editors
         = ⌃⌥ | Release a captured mouse (relative mode)

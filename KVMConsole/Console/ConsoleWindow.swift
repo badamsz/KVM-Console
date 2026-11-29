@@ -44,7 +44,8 @@ private struct ConsoleContent: View {
         let session = app.session(for: model.selection.deviceID)
         ZStack {
             ConsoleVideoView(model: model, frame: model.frame, liveView: model.webRTCView, videoSize: model.videoSize,
-                             mouseMode: model.mouseMode, captured: model.mouseCaptured)
+                             mouseMode: model.mouseMode, captured: model.mouseCaptured,
+                             autoHideToolbar: hideToolbarInFullScreen)
                 .powerConfirmation($pendingPower, machine: model.target?.name ?? "this machine") { command in
                     runPower(session) { try await command.perform(on: session, for: $0) }
                 }
@@ -77,8 +78,8 @@ private struct ConsoleContent: View {
                 model.setStreamSettings($0)
             }
         }
-        // The toolbar stays in full screen by default; View > Hide Toolbar in Full Screen gives the video the whole display.
-        .toolbar(model.isFullScreen && hideToolbarInFullScreen ? .hidden : .automatic, for: .windowToolbar)
+        // In full screen the toolbar stays above the video by default; View > Auto-Hide Toolbar in Full Screen
+        // gives the video the whole display and slides the toolbar in from the top edge (see ConsoleNSView).
         .toolbar {
             ToolbarItemGroup {
                 Picker("Mouse", selection: Binding(get: { model.mouseMode }, set: { model.setMouseMode($0) })) {
