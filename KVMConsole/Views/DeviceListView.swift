@@ -121,6 +121,9 @@ private struct DeviceMenu: View {
         Button("Rename…") { rename(device) }
         Button("Edit…") { model.editorRequest = .edit(device.id) }
         Button("Reconnect") { Task { await model.session(for: device.id).connect() } }
+        if device.hasSwitch {
+            Button("Refresh Switch Ports") { Task { await model.session(for: device.id).refreshSwitch() } }
+        }
         if device.family.supportsConfigurationEditing {
             Button("Configure \(device.family.shortName)…") { model.configRequest = ConfigRequest(deviceID: device.id) }
         }

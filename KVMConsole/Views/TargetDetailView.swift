@@ -10,6 +10,8 @@ struct TargetDetailView: View {
     @State private var pendingPower: PowerCommand?
     @State private var busy = false
     @State private var showingMedia = false
+    @State private var showingPortSettings = false
+    @State private var showingEDIDs = false
 
     var body: some View {
         let session = model.session(for: device.id)
@@ -52,6 +54,22 @@ struct TargetDetailView: View {
                                 Text("Active").foregroundStyle(.tint)
                             } else {
                                 Button("Switch to This Port") { run { try await session.activate(target) } }
+                            }
+                        }
+                    }
+                    if session.canEditSwitch {
+                        LabeledContent("Port settings") {
+                            HStack {
+                                Button("Edit…") { showingPortSettings = true }
+                                    .help("Name, EDID, simulated display and ATX button timings, kept on the Switch")
+                                Button("EDIDs…") { showingEDIDs = true }
+                                    .help("Add or change the EDIDs stored on the Switch")
+                                Button {
+                                    Task { await session.refreshSwitch() }
+                                } label: {
+                                    Label("Refresh", systemImage: "arrow.clockwise")
+                                }
+                                .help("Read port names and settings from the Switch again")
                             }
                         }
                     }
@@ -151,6 +169,10 @@ struct TargetDetailView: View {
             }
         }
         .sheet(isPresented: $showingMedia) { VirtualMediaView(deviceID: device.id).environment(model) }
+        .sheet(isPresented: $showingPortSettings) {
+            SwitchPortSettingsView(deviceID: device.id, targetID: target.id).environment(model)
+        }
+        .sheet(isPresented: $showingEDIDs) { SwitchEDIDsView(deviceID: device.id).environment(model) }
         .powerConfirmation($pendingPower, machine: target.name) { command in
             run { try await command.perform(on: session, for: target) }
         }

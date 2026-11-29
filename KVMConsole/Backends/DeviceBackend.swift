@@ -40,6 +40,13 @@ protocol DeviceBackend: AnyObject {
     // Machines and input
     func setActiveSwitchPort(_ port: Int) async throws
     func setSwitchBeacon(port: Int, on: Bool) async throws
+    /// Whether the Switch's port settings and EDID library can be changed.
+    var canEditSwitch: Bool { get }
+    func setSwitchPortParams(port: Int, _ params: SwitchPortParams) async throws
+    @discardableResult
+    func createSwitchEDID(name: String, hex: String) async throws -> String
+    func changeSwitchEDID(id: String, name: String?, hex: String?) async throws
+    func removeSwitchEDID(id: String) async throws
     /// Applies the machine's saved mouse mode, when the device keeps one.
     func applyMouseMode(_ mode: MouseMode, hid: HIDState?) async throws
 
@@ -80,6 +87,12 @@ extension DeviceBackend {
     func readMedia(full: Bool) async -> MSDState? { nil }
     func setActiveSwitchPort(_ port: Int) async throws {}
     func setSwitchBeacon(port: Int, on: Bool) async throws {}
+    var canEditSwitch: Bool { false }
+    func setSwitchPortParams(port: Int, _ params: SwitchPortParams) async throws {}
+    @discardableResult
+    func createSwitchEDID(name: String, hex: String) async throws -> String { "" }
+    func changeSwitchEDID(id: String, name: String?, hex: String?) async throws {}
+    func removeSwitchEDID(id: String) async throws {}
     func applyMouseMode(_ mode: MouseMode, hid: HIDState?) async throws {}
     func power(_ action: ATXPowerAction, switchPort: Int?, poweredOn: Bool?) async throws {}
     func click(_ button: ATXButton, switchPort: Int?) async throws {}

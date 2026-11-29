@@ -202,9 +202,21 @@ extension HelpTopic {
 
     static let pikvmSwitch = HelpTopic(
         "pikvm-switch", title: "PiKVM Switch", symbol: "rectangle.connected.to.line.below",
-        keywords: ["switch", "ports", "chained", "chain", "daisy chain", "multiple machines", "beacon", "blink", "active port", "v4 plus"],
+        keywords: ["switch", "ports", "chained", "chain", "daisy chain", "multiple machines", "beacon", "blink", "active port", "v4 plus", "port name", "rename", "edid", "dummy", "simulate display", "atx delay", "power click", "refresh"],
         body: """
-        A PiKVM with a PiKVM Switch controls several machines. Each Switch has 4 ports, and up to 5 Switches can be chained for up to 20 machines. The app reads the ports from the PiKVM and lists each one as a machine under the device in the sidebar. Port names and per-port settings such as the mouse mode are kept.
+        A PiKVM with a PiKVM Switch controls several machines. Each Switch has 4 ports, and up to 5 Switches can be chained for up to 20 machines. The app reads the ports from the PiKVM and lists each one as a machine under the device in the sidebar. Each machine takes its port's name from the Switch, and per-port settings such as the mouse mode are kept.
+
+        ## Port names and settings
+        A port's name and settings are kept on the Switch itself, so the PiKVM web UI and this app always agree. Renaming a port in the web UI renames it here too. If a change doesn't show up, right-click the device and choose **Refresh Switch Ports**, or click **Refresh** on a machine's page.
+
+        On a machine's page, **Port settings > Edit…** changes:
+        - **Port name**. Leave it empty to go back to "Port N".
+        - **EDID**: the display the Switch presents to the machine, which sets the resolutions and audio it offers.
+        - **Simulate display on inactive port**: keeps a display connected while another port is active, so the machine doesn't rearrange its windows or stop its video.
+        - **ATX power click**, **Power long** and **Reset click**: how long, in seconds, the Switch holds the machine's buttons. The arrow resets one to the Switch's default.
+
+        ## EDIDs
+        **Port settings > EDIDs…** lists the EDIDs stored on the Switch, and which ports use each. Add one by pasting its hex (128 or 256 bytes) or importing a `.bin` or hex file, or duplicate an existing one to start from it. Editing an EDID changes it on every port that uses it, and deleting one puts those ports back on the default. The default EDID comes from the PiKVM and can only be viewed.
 
         ## Chained Switches
         With more than one Switch, each machine in the sidebar shows which Switch and port it's on, such as "Switch 2, port 3". Adding or removing a Switch in the chain adds or removes its ports in the sidebar the next time the PiKVM reports them. PiKVM supports at most 5 Switches in a chain.

@@ -86,6 +86,34 @@ final class PiKVMBackend: DeviceBackend {
         try await client.setSwitchBeacon(port: port, on: on)
     }
 
+    var canEditSwitch: Bool { true }
+
+    // Each change is followed by a "switch" event, but read the state again
+    // right away so the sheet that made the change shows it.
+
+    func setSwitchPortParams(port: Int, _ params: SwitchPortParams) async throws {
+        guard !params.isEmpty else { return }
+        try await client.setSwitchPortParams(port: port, params)
+        continuation.yield(.switchPorts)
+    }
+
+    @discardableResult
+    func createSwitchEDID(name: String, hex: String) async throws -> String {
+        let id = try await client.createSwitchEDID(name: name, hex: hex)
+        continuation.yield(.switchPorts)
+        return id
+    }
+
+    func changeSwitchEDID(id: String, name: String?, hex: String?) async throws {
+        try await client.changeSwitchEDID(id: id, name: name, hex: hex)
+        continuation.yield(.switchPorts)
+    }
+
+    func removeSwitchEDID(id: String) async throws {
+        try await client.removeSwitchEDID(id: id)
+        continuation.yield(.switchPorts)
+    }
+
     func applyMouseMode(_ mode: MouseMode, hid: HIDState?) async throws {
         guard hid?.activeMouseMode != mode, hid?.supportedMouseModes.contains(mode) ?? true else { return }
         try await client.setMouseMode(mode)

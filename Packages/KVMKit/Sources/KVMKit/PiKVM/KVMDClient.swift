@@ -167,6 +167,36 @@ public final class KVMDClient: Sendable {
                            query: ["port": String(port), "state": on ? "1" : "0"])
     }
 
+    /// Changes a Switch port's name, EDID, simulated display and ATX click
+    /// delays. Fields left nil are unchanged. The Switch keeps these itself,
+    /// so the PiKVM web UI and every app see them.
+    public func setSwitchPortParams(port: Int, _ params: SwitchPortParams) async throws {
+        _ = try await send(Empty.self, "api/switch/set_port_params", method: "POST", query: params.query(port: port))
+    }
+
+    /// Adds an EDID to the Switch's library and returns its id.
+    /// - Parameter hex: 128 or 256 bytes as hex; see `EDIDData.normalizedHex`.
+    @discardableResult
+    public func createSwitchEDID(name: String, hex: String) async throws -> String {
+        struct Created: Decodable { let id: String }
+        return try await send(Created.self, "api/switch/edids/create", method: "POST",
+                              query: ["name": name, "data": hex]).id
+    }
+
+    /// Renames an EDID in the Switch's library or replaces its data. Ports
+    /// using it pick up the change. The default EDID can't be changed.
+    public func changeSwitchEDID(id: String, name: String? = nil, hex: String? = nil) async throws {
+        var query = ["id": id]
+        if let name { query["name"] = name }
+        if let hex { query["data"] = hex }
+        _ = try await send(Empty.self, "api/switch/edids/change", method: "POST", query: query)
+    }
+
+    /// Deletes an EDID from the Switch's library. Ports using it go back to the default.
+    public func removeSwitchEDID(id: String) async throws {
+        _ = try await send(Empty.self, "api/switch/edids/remove", method: "POST", query: ["id": id])
+    }
+
     /// ATX power for a machine behind a PiKVM Switch (the switch's own ATX
     /// headers, not the PiKVM's).
     public func switchATXPower(port: Int, _ action: ATXPowerAction) async throws {
