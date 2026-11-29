@@ -221,7 +221,7 @@ Requires the web terminal (`kvmd-webterm`), which PiKVM OS enables by default.
 - If 2FA is on, append the current TOTP code to the password.
 - Relative mouse mode needs kvmd's alternate mouse enabled. Without it, `usb_rel` isn't offered.
 - A PiKVM Switch has 4 ports and up to 5 can be chained (20 machines); every port is listed in the sidebar, and with a chain each shows which Switch and port it is on.
-- Machines behind a PiKVM Switch use the switch's ATX endpoints (`/api/switch/atx/*`). A Switch port's page can also blink that port's light on the Switch, to find it on the hardware. Double-click a machine behind a Switch in the sidebar (or select it and press Return) to make its port active; its right-click menu has the same action. Double-clicking a machine that is already on screen (an active port, or a PiKVM without a Switch) opens its console.
+- Machines behind a PiKVM Switch use the switch's ATX endpoints (`/api/switch/atx/*`). A Switch port's page can also blink that port's light on the Switch, to find it on the hardware, and edit the port's settings (`/api/switch/set_port_params`): name, EDID, simulated display on an inactive port and ATX click delays. Its **EDIDs…** sheet adds, edits and deletes the Switch's custom EDIDs (`/api/switch/edids/*`). Port names come from the Switch, so a port renamed in the PiKVM web UI is renamed in the app too; **Refresh Switch Ports** in a device's menu reads them again. Double-click a machine behind a Switch in the sidebar (or select it and press Return) to make its port active; its right-click menu has the same action. Double-clicking a machine that is already on screen (an active port, or a PiKVM without a Switch) opens its console.
 
 ## License
 

@@ -301,8 +301,12 @@ public struct Device: Codable, Hashable, Identifiable, Sendable {
     public var family: DeviceFamily { model.family }
 
     /// Reconciles the target list with the switch ports reported by kvmd,
-    /// keeping existing per-port settings (name, mouse mode) where the port
+    /// keeping existing per-port settings (mouse mode) where the port
     /// already exists. Passing an empty list reverts to a single target.
+    ///
+    /// The Switch is the source of truth for port names: a port renamed on
+    /// the PiKVM (or from this app) is renamed here, and a port whose name
+    /// was cleared goes back to "Port N".
     public mutating func syncTargets(withSwitchPorts ports: [SwitchPortInfo]) {
         guard !ports.isEmpty else {
             if hasSwitch || targets.isEmpty {
@@ -317,13 +321,11 @@ public struct Device: Codable, Hashable, Identifiable, Sendable {
             uniquingKeysWith: { first, _ in first }
         )
         targets = ports.map { port in
+            let name = port.name.flatMap { $0.isEmpty ? nil : $0 } ?? Target.defaultName(for: port.index)
             if var t = existing[port.index] {
-                if let reported = port.name, !reported.isEmpty, t.name == Target.defaultName(for: port.index) {
-                    t.name = reported
-                }
+                t.name = name
                 return t
             }
-            let name = (port.name?.isEmpty == false) ? port.name! : Target.defaultName(for: port.index)
             return Target(name: name, switchPort: port.index)
         }
     }

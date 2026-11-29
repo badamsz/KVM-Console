@@ -19,17 +19,34 @@ final class ModelTests: XCTestCase {
         device.syncTargets(withSwitchPorts: (0..<4).map { SwitchPortInfo(index: $0) })
         XCTAssertEqual(device.targets.map(\.name), ["Port 1", "Port 2", "Port 3", "Port 4"])
         device.targets[1].mouseMode = .relative
-        device.targets[1].name = "Router"
         let routerID = device.targets[1].id
 
         // A second switch unit is chained on: ports 4-7 appear.
-        device.syncTargets(withSwitchPorts: (0..<8).map { SwitchPortInfo(index: $0, name: $0 == 6 ? "NAS" : nil) })
+        let names: [Int: String] = [1: "Router", 6: "NAS"]
+        device.syncTargets(withSwitchPorts: (0..<8).map { SwitchPortInfo(index: $0, name: names[$0]) })
         XCTAssertEqual(device.targets.count, 8)
         XCTAssertEqual(device.targets[1].id, routerID)
         XCTAssertEqual(device.targets[1].name, "Router")
         XCTAssertEqual(device.targets[1].mouseMode, .relative)
         XCTAssertEqual(device.targets[6].name, "NAS")
         XCTAssertTrue(device.hasSwitch)
+    }
+
+    func testSyncTargetsFollowsPortRenamesOnTheSwitch() {
+        var device = Device(name: "Rack", model: .v4Plus)
+        device.syncTargets(withSwitchPorts: [SwitchPortInfo(index: 0, name: "MiSTer"), SwitchPortInfo(index: 1)])
+        let id = device.targets[0].id
+        device.targets[0].mouseMode = .relative
+
+        // Renamed in the PiKVM web UI.
+        device.syncTargets(withSwitchPorts: [SwitchPortInfo(index: 0, name: "MiSTer FPGA"), SwitchPortInfo(index: 1)])
+        XCTAssertEqual(device.targets[0].name, "MiSTer FPGA")
+        XCTAssertEqual(device.targets[0].id, id)
+        XCTAssertEqual(device.targets[0].mouseMode, .relative)
+
+        // Name cleared on the Switch.
+        device.syncTargets(withSwitchPorts: [SwitchPortInfo(index: 0, name: ""), SwitchPortInfo(index: 1)])
+        XCTAssertEqual(device.targets.map(\.name), ["Port 1", "Port 2"])
     }
 
     func testSyncTargetsWithoutSwitch() {

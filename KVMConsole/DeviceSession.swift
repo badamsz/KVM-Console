@@ -213,6 +213,47 @@ final class DeviceSession {
         try await backend?.applyMouseMode(mode, hid: hid)
     }
 
+    // MARK: Switch settings
+
+    /// Whether the Switch's port settings and EDIDs can be changed from here.
+    var canEditSwitch: Bool { switchState != nil && backend?.canEditSwitch == true }
+
+    /// Reads the Switch again: port names, settings, EDIDs and LEDs. The app
+    /// also follows kvmd's events, so this is only needed if one was missed.
+    func refreshSwitch() async {
+        await refresh(.switchPorts)
+    }
+
+    /// The Switch's own view of a machine's port, with its settings.
+    func switchPort(for target: Target) -> SwitchPortInfo? {
+        target.switchPort.flatMap { switchState?.port($0) }
+    }
+
+    /// Changes a port's name, EDID, simulated display or ATX click delays on the Switch.
+    func setPortParams(_ params: SwitchPortParams, for target: Target) async throws {
+        guard let port = target.switchPort, let backend else { return }
+        try await backend.setSwitchPortParams(port: port, params)
+        await refreshSwitch()
+    }
+
+    @discardableResult
+    func createEDID(name: String, hex: String) async throws -> String? {
+        guard let backend else { return nil }
+        let id = try await backend.createSwitchEDID(name: name, hex: hex)
+        await refreshSwitch()
+        return id
+    }
+
+    func changeEDID(id: String, name: String?, hex: String?) async throws {
+        try await backend?.changeSwitchEDID(id: id, name: name, hex: hex)
+        await refreshSwitch()
+    }
+
+    func removeEDID(id: String) async throws {
+        try await backend?.removeSwitchEDID(id: id)
+        await refreshSwitch()
+    }
+
     func power(_ action: ATXPowerAction, for target: Target) async throws {
         try await backend?.power(action, switchPort: target.switchPort, poweredOn: leds(for: target)?.power)
     }
