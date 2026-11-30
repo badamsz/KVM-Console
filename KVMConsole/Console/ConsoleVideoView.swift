@@ -215,6 +215,7 @@ final class ConsoleNSView: NSView {
     /// that stays shown, or, when the menu bar hides, rests at the very top of
     /// the screen for a moment. It closes once the pointer is back below it.
     private func pollToolbarReveal() {
+        defer { updateTitlebarPassThrough() }
         guard autoHideToolbar, model.isFullScreen, !captured, let window, let screen = window.screen else {
             atTopSince = nil
             if model.toolbarRevealed, !autoHideToolbar || !model.isFullScreen { model.toolbarRevealed = false }
@@ -247,6 +248,16 @@ final class ConsoleNSView: NSView {
             let barBottom = ownRect.maxY - max(titlebarOverlap(), menuBarOverlap() + 52)
             if pointer.y < barBottom - 8 { model.toolbarRevealed = false }
         }
+    }
+
+    /// With the toolbar hidden in full screen, AppKit keeps its (now empty)
+    /// window over the top of the video, which swallows the pointer: the
+    /// remote pointer stops short of the top edge and clicks there are lost.
+    /// Let events pass through that window until the flyout opens.
+    private func updateTitlebarPassThrough() {
+        guard let window, let barWindow = titlebarContainer()?.window, barWindow !== window else { return }
+        let passThrough = autoHideToolbar && model.isFullScreen && !model.toolbarRevealed
+        if barWindow.ignoresMouseEvents != passThrough { barWindow.ignoresMouseEvents = passThrough }
     }
 
     /// Closes the flyout if it no longer applies (setting off, pointer captured).
@@ -337,6 +348,7 @@ final class ConsoleNSView: NSView {
     @objc private func fullScreenChanged(_ note: Notification) {
         model.isFullScreen = note.name == NSWindow.didEnterFullScreenNotification
         model.toolbarRevealed = false
+        updateTitlebarPassThrough()
     }
 
     /// The toolbar changes windows on the way in and out of full screen.
