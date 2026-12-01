@@ -243,6 +243,26 @@ final class NanoKVMTests: XCTestCase {
             + "XY\r\n--B--\r\n")
     }
 
+    func testRawChunkUploadIDIsThirtyTwoLowercaseHexDigits() {
+        let id = NanoKVMClient.newUploadID()
+        XCTAssertEqual(id.count, 32)
+        XCTAssertTrue(id.allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) })
+        XCTAssertNotEqual(id, NanoKVMClient.newUploadID())
+    }
+
+    func testRawChunkQueryMatchesNanoKVMGoFirmware() {
+        let query = NanoKVMClient.rawChunkQuery(uploadID: "0123456789abcdef0123456789abcdef",
+                                                fileName: "erasestation_26.12.iso", chunkIndex: 2, totalChunks: 5)
+        XCTAssertEqual(query, [
+            "uploadId": "0123456789abcdef0123456789abcdef",
+            "filename": "erasestation_26.12.iso",
+            "chunkSize": "8388608",
+            "chunkIndex": "2",
+            "totalChunks": "5",
+            "sha256": "",
+        ])
+    }
+
     func testStreamingMultipartMatchesItsLength() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("nanokvm-\(UUID().uuidString).img")
         let payload = Data((0..<300_000).map { UInt8($0 % 251) })
