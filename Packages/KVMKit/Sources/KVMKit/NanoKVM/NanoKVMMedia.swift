@@ -7,6 +7,10 @@ import Foundation
 //   sizes, free space and streaming uploads into its data partition. Older
 //   firmware only has the image list, mount and delete.
 // * NanoKVM Pro and Go upload in 8 MiB chunks to `/api/storage/image/upload`.
+//   The Pro sends each chunk as multipart form data. The Go firmware (and any
+//   Pro firmware that adopts its protocol) takes the raw chunk as the body,
+//   with the upload's metadata in the query, and has a matching
+//   `/api/storage/image/upload/cancel` route, which is how we tell them apart.
 // * Both download from a URL: `/api/download/image` (classic, cancellable)
 //   and `/api/storage/download/image` (Pro).
 // Images live in `/data` on both.
@@ -121,7 +125,12 @@ extension NanoKVMClient {
         // out after sending a whole image.
         _ = try await info()
         switch family {
-        case .nanoKVMPro: try await uploadInChunks(fileURL: fileURL, name: name, size: size, progress: progress)
+        case .nanoKVMPro:
+            if let uploadID = try await rawChunkUploadID() {
+                try await uploadRawChunks(fileURL: fileURL, name: name, size: size, uploadID: uploadID, progress: progress)
+            } else {
+                try await uploadInChunks(fileURL: fileURL, name: name, size: size, progress: progress)
+            }
         default: try await uploadStreaming(fileURL: fileURL, name: name, size: size, progress: progress)
         }
     }
@@ -186,6 +195,87 @@ extension NanoKVMClient {
             }
             sent += Int64(chunk.count)
             progress(sent, size)
+        }
+    }
+
+    // MARK: Raw chunk uploads (NanoKVM Go)
+
+    /// A fresh upload ID if the device takes raw chunks, or nil if it only
+    /// takes multipart ones. Asks the device to cancel an upload that doesn't
+    /// exist: firmware with the raw protocol knows the route, older firmware
+    /// answers 404.
+    func rawChunkUploadID() async throws -> String? {
+        let uploadID = Self.newUploadID()
+        do {
+            _ = try await call(NanoKVMIgnored.self, "api/storage/image/upload/cancel", method: "POST",
+                               body: ["uploadId": uploadID], timeout: 15)
+        } catch KVMDError.http(404) {
+            return nil
+        } catch KVMDError.api {
+            // The route exists but the device declined (for example while its
+            // storage is busy); the upload itself will report why.
+        }
+        return uploadID
+    }
+
+    /// 32 lowercase hex digits, as the Go firmware requires.
+    static func newUploadID() -> String {
+        UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+    }
+
+    /// The query for one raw chunk. The firmware insists on exactly 8 MiB
+    /// chunks; only the last may be shorter. No checksum is sent, so the
+    /// device doesn't spend minutes hashing the image after the last chunk.
+    static func rawChunkQuery(uploadID: String, fileName: String, chunkIndex: Int, totalChunks: Int) -> [String: String] {
+        [
+            "uploadId": uploadID,
+            "filename": fileName,
+            "chunkSize": String(uploadChunkSize),
+            "chunkIndex": String(chunkIndex),
+            "totalChunks": String(totalChunks),
+            "sha256": "",
+        ]
+    }
+
+    /// NanoKVM Go: 8 MiB chunks sent in order as raw bodies. The device writes
+    /// them to a hidden temporary file and renames it after the last one.
+    private func uploadRawChunks(fileURL: URL, name: String, size: Int64, uploadID: String,
+                                 progress: @escaping @Sendable (Int64, Int64) -> Void) async throws {
+        let handle = try FileHandle(forReadingFrom: fileURL)
+        defer { try? handle.close() }
+        let chunkSize = Self.uploadChunkSize
+        let totalChunks = max(1, Int((size + Int64(chunkSize) - 1) / Int64(chunkSize)))
+        var sent: Int64 = 0
+        progress(0, size)
+        do {
+            for index in 0..<totalChunks {
+                try Task.checkCancellation()
+                let chunk = try handle.read(upToCount: chunkSize) ?? Data()
+                let base = sent
+                let chunkProgress = UploadProgressDelegate { chunkSent, _ in progress(base + min(chunkSent, Int64(chunk.count)), size) }
+                let query = Self.rawChunkQuery(uploadID: uploadID, fileName: name, chunkIndex: index, totalChunks: totalChunks)
+                for attempt in 0..<2 {
+                    var req = try makeRequest("api/storage/image/upload", method: "POST", query: query)
+                    req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+                    // The last chunk can take a while: the device syncs it and renames the image.
+                    req.timeoutInterval = 300
+                    let (data, response) = try await session.upload(for: req, from: chunk, delegate: chunkProgress)
+                    if (response as? HTTPURLResponse)?.statusCode == 401, attempt == 0 {
+                        try await login()
+                        continue
+                    }
+                    _ = try Self.decode(NanoKVMIgnored.self, data: data, response: response)
+                    break
+                }
+                sent += Int64(chunk.count)
+                progress(sent, size)
+            }
+        } catch {
+            // Remove the partial upload and free the device's upload slot, so
+            // a retry isn't refused as "already in progress".
+            _ = try? await call(NanoKVMIgnored.self, "api/storage/image/upload/cancel", method: "POST",
+                                body: ["uploadId": uploadID], timeout: 15)
+            throw error
         }
     }
 
