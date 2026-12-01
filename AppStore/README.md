@@ -1,6 +1,6 @@
 # Mac App Store
 
-Everything needed to put KVM Console on the Mac App Store. The app side is ready; what is left needs the Apple Developer Program membership and a few choices only the account holder can make.
+Everything needed to put KVM Console on the Mac App Store.
 
 | File | What it is |
 | --- | --- |
@@ -51,23 +51,12 @@ Things to expect when you test the App Store build:
 
 The `app-store` job is skipped (with a note in the run summary) until its secrets exist, so nothing changes for current releases. Every upload needs a build number higher than the last for that version; CI uses the workflow run number, the same one the Developer ID build of that run gets.
 
-## What Bryan needs to do
+## Screenshots
 
-Once enrollment finishes:
-
-1. **Choose the seller name.** An individual membership shows your legal name on the store; an organization membership shows the company name and needs a D-U-N-S number. This is set at enrollment and is hard to change later.
-2. **Sign the agreements.** App Store Connect > Business: accept the Free Apps agreement (automatic) or, to charge, the Paid Apps agreement plus tax and banking.
-3. **Create the app record.** App Store Connect > Apps > + > New App: platform macOS, name **KVM Console** (see listing.md if taken), primary language English (U.S.), bundle ID `com.badamsz.KVMConsole` (register it first under Certificates, Identifiers & Profiles > Identifiers if it is not offered; no capabilities need ticking), SKU `kvmconsole-mac`.
-4. **Create an API key for CI.** App Store Connect > Users and Access > Integrations > App Store Connect API > Team Keys > +, access **Admin** (needed for cloud-managed distribution certificates). Download the `.p8` (only once). Add these repository secrets under Settings > Secrets and variables > Actions:
-   - `APPLE_TEAM_ID` (already used by the Developer ID path, if you have set it)
-   - `ASC_API_KEY_P8_BASE64`: `base64 -i AuthKey_XXXX.p8 | pbcopy`
-   - `ASC_API_KEY_ID`
-   - `ASC_API_ISSUER_ID`
-
-   One Admin key can also serve as the notary key (`NOTARY_API_*`), but separate keys are easier to revoke.
-5. **Publish the privacy policy and support pages.** App Store Connect needs public URLs. If the repository is public, the `docs/privacy.md` and `docs/support.md` GitHub links in listing.md work as they are. If it is private, turn on GitHub Pages for the `docs/` folder (Settings > Pages > Deploy from a branch > main, /docs; Pages on a private repository needs GitHub Pro) or host the two pages anywhere else, and use those URLs.
-6. **Take screenshots** (plan, capture steps and `scripts/appstore-screenshots.swift` in listing.md) and record a short **demo video** for App Review, since reviewers have no KVM hardware. Optionally offer a demo PiKVM reachable from the internet with a throwaway account.
-7. **Answer export compliance** (privacy-labels.md), then optionally set `ITSAppUsesNonExemptEncryption` so uploads stop asking.
-8. **Pick a price and availability** (free or paid, which countries).
-9. **Test through TestFlight first.** Push a tag or run the workflow with upload ticked, install the build from the TestFlight app on your Mac, and check: PiKVM and NanoKVM consoles, a step-ca device, Bonjour and Tailscale discovery, ISO upload, an Openterface over USB (video, audio, keyboard), and the AI Agents server with Claude.
-10. **Submit.** Fill in the version page from listing.md, App Privacy from privacy-labels.md, review notes from review-notes.md, attach the build, and submit for review.
+1. Rename devices to demo names such as "Web Server" or "NAS".
+2. For each shot, press `Shift-Command-4`, then `Space`, then click the KVM Console window. The seven shots and their captions are listed in [listing.md](listing.md). Skip any you can't take, and delete the matching line from [screenshot-captions.txt](screenshot-captions.txt) so the captions stay in order.
+3. Name the captures `1.png`, `2.png` and so on. Then run this from the repo folder:
+```shell
+swift scripts/appstore-screenshots.swift --captions AppStore/screenshot-captions.txt ~/Desktop/shots/*.png
+```
+4. Drag the files from AppStore/screenshots/ into the Distribution tab, under Previews and Screenshots.
