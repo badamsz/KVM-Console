@@ -117,16 +117,29 @@ final class WebRTCStream: NSObject {
         if let videoTrack { videoTrack.remove(videoView) }
         videoTrack = nil
         audioTrack = nil
-        capturer?.stopCapture()
-        capturer = nil
+        let capturer = self.capturer
+        self.capturer = nil
         cameraSource = nil
         cameraTrack = nil
         micTrack = nil
         usingMic = false
         usingCamera = false
-        peer?.close()
+        // Closing a peer connection waits for WebRTC's network and media
+        // threads to wind down (and the audio device to stop), which can take
+        // a second or two. Doing that here, on the main thread, beachballed
+        // the app whenever a console window closed. WebRTC's objects are
+        // safe to close from any thread; the delegate stays alive until then.
+        // A late callback from the old connection must not reach a renegotiated one.
+        peerDelegate?.onCandidate = nil
+        peerDelegate?.onGatheringComplete = nil
+        peerDelegate?.onTrack = nil
+        peerDelegate?.onFailed = nil
+        let closing = ClosingPeer(peer: peer, delegate: peerDelegate, capturer: capturer)
         peer = nil
         peerDelegate = nil
+        if closing.peer != nil || closing.capturer != nil {
+            DispatchQueue.global(qos: .userInitiated).async { closing.close() }
+        }
         if let janus { Task { await janus.close() } }
         janus = nil
     }
@@ -366,6 +379,19 @@ extension WebRTCStream {
 }
 
 /// Receives peer connection callbacks, which arrive on WebRTC's own threads.
+/// What `WebRTCStream.cleanup()` hands to a background queue to close.
+private struct ClosingPeer: @unchecked Sendable {
+    let peer: RTCPeerConnection?
+    let delegate: PeerDelegate?
+    let capturer: RTCCameraVideoCapturer?
+
+    func close() {
+        capturer?.stopCapture()
+        peer?.close()
+        withExtendedLifetime(delegate) {}
+    }
+}
+
 private final class PeerDelegate: NSObject, RTCPeerConnectionDelegate {
     var onCandidate: (@Sendable (RTCIceCandidate) -> Void)?
     var onGatheringComplete: (@Sendable () -> Void)?

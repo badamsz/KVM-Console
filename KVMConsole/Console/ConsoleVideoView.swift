@@ -496,8 +496,9 @@ final class ConsoleNSView: NSView {
     private func handleButton(_ button: MouseButton, down: Bool, event: NSEvent) {
         window?.makeFirstResponder(self)
         if mouseMode == .relative, !captured {
-            // The first click only captures the cursor.
-            if down { setCaptured(true) }
+            // The first click only captures the cursor, but not while the
+            // Switch shows another machine.
+            if down, !model.onInactivePort { setCaptured(true) }
             return
         }
         if mouseMode == .absolute, let point = videoPoint(for: event) {

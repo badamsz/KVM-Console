@@ -56,6 +56,26 @@ final class DeviceSession {
     private var changeTask: Task<Void, Never>?
     private var uploadTask: Task<Void, Never>?
     private var downloadWatch: Task<Void, Never>?
+    /// Kinds of state being read in response to device events, and what to
+    /// read again once that finishes. See `requestRefresh(_:)`.
+    private var refreshing: Set<RefreshKind> = []
+    private var refreshAgain: [RefreshKind: DeviceStateChange] = [:]
+    /// Numbers each read so a slow, older read never overwrites a newer one.
+    private var readsStarted: [RefreshKind: Int] = [:]
+    private var readsApplied: [RefreshKind: Int] = [:]
+
+    private enum RefreshKind: Hashable {
+        case atx, hid, switchPorts, media
+
+        init(_ change: DeviceStateChange) {
+            switch change {
+            case .atx: self = .atx
+            case .hid: self = .hid
+            case .switchPorts: self = .switchPorts
+            case .media: self = .media
+            }
+        }
+    }
 
     init(deviceID: UUID, model: AppModel) {
         self.deviceID = deviceID
@@ -151,8 +171,32 @@ final class DeviceSession {
         changeTask = Task { [weak self] in
             for await change in changes {
                 guard let self else { return }
-                await self.refresh(change)
+                self.requestRefresh(change)
             }
+        }
+    }
+
+    /// Reads one kind of state again without waiting for it. kvmd sends a
+    /// "switch" event for every LED change on every port, far faster than
+    /// the Switch can be read, so events that arrive during a read are folded
+    /// into a single read after it. Handling them one by one used to leave
+    /// the app seconds behind the Switch, showing the wrong active port.
+    private func requestRefresh(_ change: DeviceStateChange) {
+        let kind = RefreshKind(change)
+        guard !refreshing.contains(kind) else {
+            if case .media(full: false) = change, case .media(full: true)? = refreshAgain[kind] { return }
+            refreshAgain[kind] = change
+            return
+        }
+        refreshing.insert(kind)
+        Task { [weak self] in
+            var next: DeviceStateChange? = change
+            while let current = next {
+                guard let self else { return }
+                await self.refresh(current)
+                next = self.refreshAgain.removeValue(forKey: kind)
+            }
+            self?.refreshing.remove(kind)
         }
     }
 
@@ -165,19 +209,38 @@ final class DeviceSession {
 
     func refresh(_ change: DeviceStateChange) async {
         guard let backend else { return }
+        let kind = RefreshKind(change)
+        let read = (readsStarted[kind] ?? 0) + 1
+        readsStarted[kind] = read
+        // Only the newest read that finishes is applied.
+        func isNewest() -> Bool {
+            guard read > (readsApplied[kind] ?? 0), self.backend === backend else { return false }
+            readsApplied[kind] = read
+            return true
+        }
         switch change {
         case .atx:
-            atx = await backend.readATX()
+            let state = await backend.readATX()
+            if isNewest() { atx = state }
         case .hid:
-            hid = await backend.readHID()
+            let state = await backend.readHID()
+            if isNewest() { hid = state }
         case .switchPorts:
             let state = await backend.readSwitch()
+            guard isNewest() else { return }
             switchState = state
-            if model?.device(deviceID)?.family.supportsSwitch == true {
-                model?.update(deviceID) { $0.syncTargets(withSwitchPorts: state?.ports ?? []) }
+            // Port names follow the Switch. Only touch the saved device list
+            // when a name or port actually changed.
+            if let model, let device = model.device(deviceID), device.family.supportsSwitch {
+                var synced = device
+                synced.syncTargets(withSwitchPorts: state?.ports ?? [])
+                if synced.targets != device.targets {
+                    model.update(deviceID) { $0.syncTargets(withSwitchPorts: state?.ports ?? []) }
+                }
             }
         case .media(let full):
-            msd = await backend.readMedia(full: full)
+            let state = await backend.readMedia(full: full)
+            if isNewest() { msd = state }
         }
     }
 
@@ -194,8 +257,22 @@ final class DeviceSession {
             switchingTo = target.id
             defer { if switchingTo == target.id { switchingTo = nil } }
             try await backend.setActiveSwitchPort(port)
+            await waitForActivePort(port)
         }
         try await applyMouseMode(target.mouseMode)
+    }
+
+    /// Reads the Switch until it reports `port` as active, for up to about
+    /// four seconds. kvmd answers set_active before the Switch has changed
+    /// over, and the event that follows can be missed, so don't rely on it
+    /// to update the check mark and the console.
+    private func waitForActivePort(_ port: Int) async {
+        for attempt in 0..<16 {
+            if attempt > 0 { try? await Task.sleep(nanoseconds: 250_000_000) }
+            if Task.isCancelled { return }
+            await refresh(.switchPorts)
+            if switchState?.activePort == port { return }
+        }
     }
 
     /// Whether the Switch's beacon light is blinking for a target's port.
@@ -268,6 +345,20 @@ final class DeviceSession {
     /// Switch that is only the active port.
     func isOnScreen(_ target: Target) -> Bool {
         target.switchPort == nil || switchState?.activePort == target.switchPort
+    }
+
+    /// True when the Switch is known to show another port than `target`'s,
+    /// so its console would show (and type into) a different machine.
+    /// False while the Switch hasn't been read yet.
+    func isOnInactivePort(_ target: Target) -> Bool {
+        guard let port = target.switchPort, let switchState else { return false }
+        return switchState.activePort != port
+    }
+
+    /// The machine the Switch shows right now, for a machine behind another port.
+    func activeTarget(besides target: Target) -> Target? {
+        guard let active = switchState?.activePort, let device = model?.device(deviceID) else { return nil }
+        return device.targets.first { $0.switchPort == active && $0.id != target.id }
     }
 
     /// Takes a fresh picture of the machine's screen.
