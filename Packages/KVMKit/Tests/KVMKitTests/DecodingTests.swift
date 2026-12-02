@@ -34,6 +34,13 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(try health(#"{"online":true}"#), .working)
     }
 
+    func testSwitchUSBAndVideoLinks() throws {
+        let json = #"{"ok":true,"result":{"model":{"ports":[{},{}]},"usb":{"links":[true,false]},"video":{"links":[false,true]}}}"#
+        let state = try KVMDClient.decode(SwitchState.self, data: Data(json.utf8), response: response(200))
+        XCTAssertEqual(state.usbLinks, [true, false])
+        XCTAssertEqual(state.videoLinks, [false, true])
+    }
+
     func testInfoIsLenient() throws {
         let json = #"{"ok":true,"result":{"system":{"kvmd":{"version":"4.20"}},"meta":{"server":{"host":"pikvm-rack"}}}}"#
         let info = try KVMDClient.decode(DeviceInfo.self, data: Data(json.utf8), response: response(200))

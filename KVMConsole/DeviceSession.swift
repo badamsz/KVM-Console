@@ -523,6 +523,18 @@ final class DeviceSession {
 
     /// Power/HDD LEDs for a target: from the switch for switch ports,
     /// otherwise from the PiKVM's own ATX board.
+    /// Whether the machine has the KVM's USB connected and powered, as a sign
+    /// that it's on: behind a Switch, the port's USB 5 V sense (known for
+    /// every port); otherwise what kvmd reports for its own USB (OTG only).
+    /// Nil when the device can't tell.
+    func usbLink(for target: Target) -> Bool? {
+        if let port = target.switchPort {
+            guard let links = switchState?.usbLinks, port < links.count else { return nil }
+            return links[port]
+        }
+        return hid?.connected
+    }
+
     func leds(for target: Target) -> (power: Bool, hdd: Bool)? {
         if let port = target.switchPort {
             guard let p = switchState?.powerLEDs, let h = switchState?.hddLEDs, port < p.count, port < h.count else { return nil }

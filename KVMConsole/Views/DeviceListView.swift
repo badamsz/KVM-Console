@@ -201,9 +201,7 @@ private struct TargetRow: View {
             } else if let port = target.switchPort, session.switchState?.activePort == port {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint).help("Active switch port")
             }
-            if let leds {
-                StatusLight(on: leds.power, size: 8).help(leds.power ? "Powered on" : "Powered off")
-            }
+            MachineStatusLight(power: leds?.power, usb: session.usbLink(for: target))
         }
         .help(session.isOnScreen(target) ? "Double-click to open the console" : "Double-click to switch to this port")
         .task { await session.connectIfNeeded() }

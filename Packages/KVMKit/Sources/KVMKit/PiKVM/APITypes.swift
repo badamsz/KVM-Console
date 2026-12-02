@@ -380,6 +380,12 @@ public struct SwitchState: Sendable, Hashable {
     public let atxBusy: [Bool]?
     /// Per-port beacon lights (the blinking "find me" light on the Switch).
     public let beacons: [Bool]?
+    /// Per port: whether the machine's USB port is powered (the Switch senses
+    /// its 5 V line). A good sign the machine is on, for every port, active
+    /// or not, even without ATX wiring. Nil on kvmd versions without it.
+    public let usbLinks: [Bool]?
+    /// Per port: whether the machine's HDMI output is powered (5 V sense).
+    public let videoLinks: [Bool]?
     /// The EDIDs stored on the Switch, the default first.
     public let edids: [SwitchEDID]
     /// The Switch's default ATX click delays, which a port uses unless it has its own.
@@ -444,7 +450,10 @@ extension SwitchState: Decodable {
             let busy: [Bool]?
         }
         struct Beacons: Decodable { let ports: [Bool]? }
+        struct Links: Decodable { let links: [Bool]? }
         let model: Model?
+        let usb: Links?
+        let video: Links?
         let summary: Summary?
         let atx: ATX?
         let beacons: Beacons?
@@ -487,6 +496,8 @@ extension SwitchState: Decodable {
         hddLEDs = raw.atx?.leds?.hdd
         atxBusy = raw.atx?.busy
         beacons = raw.beacons?.ports
+        usbLinks = raw.usb?.links
+        videoLinks = raw.video?.links
     }
 }
 

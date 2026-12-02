@@ -126,6 +126,9 @@ extension HelpTopic {
         ## Another Switch port
         A console for a machine behind a PiKVM Switch port that isn't active covers its video with a note saying which machine the PiKVM is showing, because the picture, sound, keyboard and mouse all belong to that machine. Keyboard and mouse are paused until you click **Switch to This Port**.
 
+        ## Sidebar status light
+        Green means the machine's ATX power LED is on. Machines whose USB port is powered show a blue light instead (the color can be changed), a sign they're on even without ATX wiring. Behind a PiKVM Switch this is known for every port, active or not. **Settings > General > Sidebar** can show power and USB side by side, or only one of them.
+
         ## Keyboard and mouse status
         On a PiKVM, the keyboard symbol in the console toolbar is green when keys and clicks reach the machine, orange while one of them is offline or resetting, red when both are offline, and grey when the machine isn't using the PiKVM's USB (off, asleep, or unplugged). **Reset HID** in that menu, in **Console > Reset HID** (⌃⌘H) or on the machine's page releases stuck keys and restarts the PiKVM's keyboard and mouse.
         """)

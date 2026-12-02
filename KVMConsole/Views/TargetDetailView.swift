@@ -12,6 +12,7 @@ struct TargetDetailView: View {
     @State private var showingMedia = false
     @State private var showingPortSettings = false
     @State private var showingEDIDs = false
+    @AppStorage(StatusLightPreferences.usbColorKey) private var usbLightColor: StatusLightColor = .blue
 
     var body: some View {
         let session = model.session(for: device.id)
@@ -140,6 +141,15 @@ struct TargetDetailView: View {
             }
 
             Section("Power") {
+                if let usb = session.usbLink(for: target) {
+                    LabeledContent("USB") {
+                        HStack {
+                            StatusLight(on: usb, color: usbLightColor.color)
+                            Text(usb ? "Connected" : "Not connected")
+                        }
+                    }
+                    .help("Whether the machine's USB port is powered, a sign it's on even without ATX wiring")
+                }
                 if let leds = session.leds(for: target) {
                     LabeledContent("Power LED") { StatusLight(on: leds.power, color: .green) }
                     LabeledContent("HDD LED") { StatusLight(on: leds.hdd, color: .orange) }
