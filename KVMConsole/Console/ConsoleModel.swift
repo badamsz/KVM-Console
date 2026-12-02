@@ -699,6 +699,16 @@ final class ConsoleModel {
         }
     }
 
+    /// Resets the device's keyboard and mouse, for stuck keys or input that
+    /// stopped reaching the machine.
+    func resetHID() {
+        guard let app else { return }
+        let session = app.session(for: selection.deviceID)
+        Task {
+            do { try await session.resetHID() } catch { app.lastError = "Reset HID failed: \(error.localizedDescription)" }
+        }
+    }
+
     func setMouseMode(_ mode: MouseMode) {
         guard let app else { return }
         app.setMouseMode(mode, deviceID: selection.deviceID, targetID: selection.targetID)

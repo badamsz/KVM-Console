@@ -286,6 +286,25 @@ final class DeviceSession {
         try await backend?.setSwitchBeacon(port: port, on: on)
     }
 
+    /// Whether the keyboard and mouse can be reset from this app.
+    var canResetHID: Bool { hid != nil && backend?.canResetHID == true }
+    /// True while a HID reset asked for here is running.
+    private(set) var resettingHID = false
+
+    /// Resets the device's keyboard and mouse, then reads their state until
+    /// they come back (up to about five seconds).
+    func resetHID() async throws {
+        guard let backend, !resettingHID else { return }
+        resettingHID = true
+        defer { resettingHID = false }
+        try await backend.resetHID()
+        for _ in 0..<10 {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            await refresh(.hid)
+            if hid?.health == .working { return }
+        }
+    }
+
     func applyMouseMode(_ mode: MouseMode) async throws {
         try await backend?.applyMouseMode(mode, hid: hid)
     }

@@ -131,6 +131,25 @@ private struct ConsoleContent: View {
                     .help("Power controls for this machine")
                 }
 
+                if let health = session.hid?.health {
+                    Menu {
+                        Text(health.title)
+                        Text(health.detail)
+                        if session.canResetHID {
+                            Divider()
+                            Button("Reset HID") { model.resetHID() }
+                                .disabled(session.resettingHID)
+                        }
+                    } label: {
+                        Label {
+                            Text("Keyboard and Mouse")
+                        } icon: {
+                            HIDStatusIcon(health: health)
+                        }
+                    }
+                    .help(health.title)
+                }
+
                 if model.canChooseVideoMode {
                     Menu {
                         Picker("Video", selection: Binding(get: { model.videoMode }, set: { model.setVideoMode($0) })) {

@@ -120,6 +120,13 @@ final class PiKVMBackend: DeviceBackend {
         continuation.yield(.hid)
     }
 
+    var canResetHID: Bool { true }
+
+    func resetHID() async throws {
+        try await client.resetHID()
+        continuation.yield(.hid)
+    }
+
     // MARK: Power
 
     func power(_ action: ATXPowerAction, switchPort: Int?, poweredOn: Bool?) async throws {

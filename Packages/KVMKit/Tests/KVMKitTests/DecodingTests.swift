@@ -21,6 +21,19 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(hid.supportedMouseModes, [.absolute, .relative])
     }
 
+    func testHIDHealth() throws {
+        func health(_ result: String) throws -> HIDState.Health {
+            let json = #"{"ok":true,"result":\#(result)}"#
+            return try KVMDClient.decode(HIDState.self, data: Data(json.utf8), response: response(200)).health
+        }
+        XCTAssertEqual(try health(#"{"online":true,"busy":false,"connected":true,"keyboard":{"online":true},"mouse":{"online":true}}"#), .working)
+        XCTAssertEqual(try health(#"{"online":true,"keyboard":{"online":true},"mouse":{"online":false}}"#), .partial(keyboard: true, mouse: false))
+        XCTAssertEqual(try health(#"{"online":true,"connected":false,"keyboard":{"online":true},"mouse":{"online":true}}"#), .noHost)
+        XCTAssertEqual(try health(#"{"online":false,"keyboard":{"online":false},"mouse":{"online":false}}"#), .offline)
+        XCTAssertEqual(try health(#"{"online":true,"busy":true}"#), .busy)
+        XCTAssertEqual(try health(#"{"online":true}"#), .working)
+    }
+
     func testInfoIsLenient() throws {
         let json = #"{"ok":true,"result":{"system":{"kvmd":{"version":"4.20"}},"meta":{"server":{"host":"pikvm-rack"}}}}"#
         let info = try KVMDClient.decode(DeviceInfo.self, data: Data(json.utf8), response: response(200))

@@ -49,6 +49,9 @@ protocol DeviceBackend: AnyObject {
     func removeSwitchEDID(id: String) async throws
     /// Applies the machine's saved mouse mode, when the device keeps one.
     func applyMouseMode(_ mode: MouseMode, hid: HIDState?) async throws
+    /// Whether the keyboard and mouse can be reset from here.
+    var canResetHID: Bool { get }
+    func resetHID() async throws
 
     // Power
     func power(_ action: ATXPowerAction, switchPort: Int?, poweredOn: Bool?) async throws
@@ -94,6 +97,8 @@ extension DeviceBackend {
     func changeSwitchEDID(id: String, name: String?, hex: String?) async throws {}
     func removeSwitchEDID(id: String) async throws {}
     func applyMouseMode(_ mode: MouseMode, hid: HIDState?) async throws {}
+    var canResetHID: Bool { false }
+    func resetHID() async throws {}
     func power(_ action: ATXPowerAction, switchPort: Int?, poweredOn: Bool?) async throws {}
     func click(_ button: ATXButton, switchPort: Int?) async throws {}
     func screenshot() async throws -> NSImage { try await snapshot() }

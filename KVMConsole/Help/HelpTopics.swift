@@ -122,6 +122,12 @@ extension HelpTopic {
 
         ## No video signal
         "No video signal" means the PiKVM sees nothing on its HDMI input: the machine may be off, asleep, or on another Switch port. Keyboard and mouse still work, so pressing a key often wakes it. **Console > Reconnect Video** (⌃⌘R) starts the video again.
+
+        ## Another Switch port
+        A console for a machine behind a PiKVM Switch port that isn't active covers its video with a note saying which machine the PiKVM is showing, because the picture, sound, keyboard and mouse all belong to that machine. Keyboard and mouse are paused until you click **Switch to This Port**.
+
+        ## Keyboard and mouse status
+        On a PiKVM, the keyboard symbol in the console toolbar is green when keys and clicks reach the machine, orange while one of them is offline or resetting, red when both are offline, and grey when the machine isn't using the PiKVM's USB (off, asleep, or unplugged). **Reset HID** in that menu, in **Console > Reset HID** (⌃⌘H) or on the machine's page releases stuck keys and restarts the PiKVM's keyboard and mouse.
         """)
 
     static let keyboardAndMouse = HelpTopic(
@@ -443,6 +449,7 @@ extension HelpTopic {
         = ⌃⌘M | Switch between absolute and relative mouse
         = ⌃⌘I | Virtual media (ISO images)
         = ⌃⌘R | Reconnect the video
+        = ⌃⌘H | Reset the PiKVM's keyboard and mouse (Reset HID)
         = ⌃⌘F | Enter or leave full screen
         = ⌃⌘T | Auto-hide the toolbar in full screen, or keep it
         = ⌥⌘V | Paste the clipboard as typing
