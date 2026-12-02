@@ -14,6 +14,9 @@ struct ConsoleVideoView: NSViewRepresentable {
     let videoSize: CGSize
     let mouseMode: MouseMode
     let captured: Bool
+    /// True while the machine's Switch port isn't active and the video is
+    /// covered: the Mac cursor stays visible so the cover's button can be clicked.
+    let onInactivePort: Bool
     /// Whether the toolbar hides in full screen and slides in from the top edge.
     let autoHideToolbar: Bool
 
@@ -24,7 +27,7 @@ struct ConsoleVideoView: NSViewRepresentable {
     func updateNSView(_ view: ConsoleNSView, context: Context) {
         view.display(frame: frame)
         view.setLiveView(liveView, videoSize: videoSize)
-        view.apply(mouseMode: mouseMode, captured: captured)
+        view.apply(mouseMode: mouseMode, captured: captured, onInactivePort: onInactivePort)
         view.setAutoHideToolbar(autoHideToolbar)
     }
 
@@ -43,6 +46,7 @@ final class ConsoleNSView: NSView {
     private let model: ConsoleModel
     private let videoLayer = CALayer()
     private var mouseMode: MouseMode = .absolute
+    private var onInactivePort = false
     private var captured = false
     private var pressedKeys = Set<String>()
     private var pressedModifiers = Set<UInt16>()
@@ -293,8 +297,10 @@ final class ConsoleNSView: NSView {
         videoLayer.contents = frame
     }
 
-    func apply(mouseMode: MouseMode, captured: Bool) {
+    func apply(mouseMode: MouseMode, captured: Bool, onInactivePort: Bool) {
         self.mouseMode = mouseMode
+        self.onInactivePort = onInactivePort
+        if onInactivePort, !captured { showCursor() }
         if captured != self.captured { setCaptured(captured) }
         if mouseMode == .absolute, self.captured { setCaptured(false) }
     }
@@ -418,7 +424,7 @@ final class ConsoleNSView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        if mouseMode == .absolute, videoRect().contains(convert(event.locationInWindow, from: nil)) { hideCursor() }
+        if mouseMode == .absolute, !onInactivePort, videoRect().contains(convert(event.locationInWindow, from: nil)) { hideCursor() }
     }
 
     override func mouseExited(with event: NSEvent) {
@@ -489,15 +495,16 @@ final class ConsoleNSView: NSView {
             pendingDY += event.deltaY
         } else if let point = videoPoint(for: event) {
             pendingMove = point
-            if videoRect().contains(convert(event.locationInWindow, from: nil)) { hideCursor() } else { showCursor() }
+            if !onInactivePort, videoRect().contains(convert(event.locationInWindow, from: nil)) { hideCursor() } else { showCursor() }
         }
     }
 
     private func handleButton(_ button: MouseButton, down: Bool, event: NSEvent) {
         window?.makeFirstResponder(self)
         if mouseMode == .relative, !captured {
-            // The first click only captures the cursor.
-            if down { setCaptured(true) }
+            // The first click only captures the cursor, but not while the
+            // Switch shows another machine.
+            if down, !onInactivePort { setCaptured(true) }
             return
         }
         if mouseMode == .absolute, let point = videoPoint(for: event) {

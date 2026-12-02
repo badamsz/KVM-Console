@@ -109,7 +109,7 @@ final class ConsoleModel {
         didSet { ConsolePreferences.volume = volume; webRTC?.volume = volume; local?.capture.volume = muted ? 0 : Float(volume) }
     }
     var muted = ConsolePreferences.muted {
-        didSet { ConsolePreferences.muted = muted; webRTC?.muted = muted; local?.capture.volume = muted ? 0 : Float(volume) }
+        didSet { ConsolePreferences.muted = muted; webRTC?.muted = muted || audioHeld; local?.capture.volume = muted ? 0 : Float(volume) }
     }
 
     struct PasteProgress: Equatable {
@@ -171,6 +171,32 @@ final class ConsoleModel {
     /// offer only one: MJPEG on the NanoKVM and Pro, H.264 on the Go.
     var canChooseVideoMode: Bool { device?.family.supportsVideoModeChoice ?? false }
     var mouseMode: MouseMode { target?.mouseMode ?? .absolute }
+
+    // MARK: Inactive Switch port
+
+    /// True while the machine sits behind a PiKVM Switch port that isn't the
+    /// active one. The PiKVM's video, audio, keyboard and mouse all belong to
+    /// the active port's machine then, so the window hides the video and
+    /// holds back input instead of showing or typing into the wrong machine.
+    var onInactivePort: Bool {
+        guard let app, let target else { return false }
+        return app.session(for: selection.deviceID).isOnInactivePort(target)
+    }
+
+    /// Mutes the remote audio while it belongs to another machine.
+    private var audioHeld = false
+
+    /// Called when the Switch changes to or away from this machine's port.
+    func inactivePortChanged(_ inactive: Bool) {
+        audioHeld = inactive
+        webRTC?.muted = muted || inactive
+        if inactive {
+            mouseCaptured = false
+            pasteTask?.cancel()
+            keySequenceTask?.cancel()
+            keySequenceTask = nil
+        }
+    }
 
     // MARK: Lifecycle
 
@@ -366,7 +392,7 @@ final class ConsoleModel {
         frame = nil
         let stream = WebRTCStream()
         stream.volume = volume
-        stream.muted = muted
+        stream.muted = muted || audioHeld
         stream.onEvent = { [weak self] event in
             self?.handleWebRTC(event, client: client, generation: gen)
         }
@@ -504,25 +530,32 @@ final class ConsoleModel {
 
     // MARK: Input
 
+    // Key and button releases always go through, so nothing stays held
+    // down on the machine that was showing when the Switch changed over.
+
     func key(_ code: String, down: Bool) {
+        if down, onInactivePort { return }
         input?.key(code, down: down)
     }
 
     func mouseButton(_ button: MouseButton, down: Bool) {
+        if down, onInactivePort { return }
         input?.mouseButton(button, down: down, mode: mouseMode)
     }
 
     /// `point` is in video pixels with the origin at the top-left.
     func mouseMove(toVideoPoint point: CGPoint) {
+        guard !onInactivePort else { return }
         input?.mouseMove(toVideoPoint: point, videoSize: videoSize)
     }
 
     func mouseRelative(dx: Int, dy: Int) {
+        guard !onInactivePort else { return }
         input?.mouseRelative(dx: dx, dy: dy)
     }
 
     func mouseWheel(dx: Int, dy: Int) {
-        guard dx != 0 || dy != 0 else { return }
+        guard dx != 0 || dy != 0, !onInactivePort else { return }
         input?.mouseWheel(dx: dx, dy: dy, mode: mouseMode)
     }
 
@@ -553,7 +586,7 @@ final class ConsoleModel {
     /// Types `text` on the remote machine at the chosen typing rate.
     func typeText(_ text: String, mode: PasteMode = .plain) {
         pendingPaste = nil
-        guard pasteProgress == nil, let input else { return }
+        guard pasteProgress == nil, !onInactivePort, let input else { return }
         let steps = TextPaste.steps(text, mode: mode)
         let total = text.count
         let rate = typingRate
@@ -638,6 +671,7 @@ final class ConsoleModel {
 
     /// Presses the keys in order, then releases them in reverse.
     func sendCombo(_ codes: [String]) {
+        guard !onInactivePort else { return }
         input?.combo(codes)
     }
 
@@ -662,6 +696,16 @@ final class ConsoleModel {
                 guard let self, self.input != nil else { return }
                 self.sendCombo(step)
             }
+        }
+    }
+
+    /// Resets the device's keyboard and mouse, for stuck keys or input that
+    /// stopped reaching the machine.
+    func resetHID() {
+        guard let app else { return }
+        let session = app.session(for: selection.deviceID)
+        Task {
+            do { try await session.resetHID() } catch { app.lastError = "Reset HID failed: \(error.localizedDescription)" }
         }
     }
 

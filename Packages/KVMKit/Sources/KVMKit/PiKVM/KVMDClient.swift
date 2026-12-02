@@ -129,6 +129,12 @@ public final class KVMDClient: Sendable {
         try await send(HIDState.self, "api/hid")
     }
 
+    /// Resets the PiKVM's keyboard and mouse (kvmd's "Reset HID"), which
+    /// releases stuck keys and reinitializes the USB or serial HID.
+    public func resetHID() async throws {
+        _ = try await send(Empty.self, "api/hid/reset", method: "POST")
+    }
+
     public func setMouseMode(_ mode: MouseMode) async throws {
         _ = try await send(Empty.self, "api/hid/set_params", method: "POST",
                            query: ["mouse_output": mode.kvmdMouseOutput])

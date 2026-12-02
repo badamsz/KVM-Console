@@ -220,11 +220,30 @@ private struct GeneralSettingsView: View {
     @AppStorage(ConsolePreferences.hideToolbarInFullScreenKey) private var hideToolbarInFullScreen = false
     @AppStorage(AppPreferences.autoAddUSBKey) private var autoAddUSB = true
     @AppStorage(AppPreferences.showUnpluggedUSBKey) private var showUnpluggedUSB = false
+    @AppStorage(StatusLightPreferences.modeKey) private var statusLight: StatusLightMode = .powerOrUSB
+    @AppStorage(StatusLightPreferences.usbColorKey) private var usbLightColor: StatusLightColor = .blue
 
     var body: some View {
         Form {
             Toggle("Show KVM Console in the menu bar", isOn: $showMenuBarExtra)
             Toggle("Auto-hide the console toolbar in full screen", isOn: $hideToolbarInFullScreen)
+            Section {
+                Picker("Status light", selection: $statusLight) {
+                    ForEach(StatusLightMode.allCases) { Text($0.displayName).tag($0) }
+                }
+                Picker("USB light color", selection: $usbLightColor) {
+                    ForEach(StatusLightColor.allCases) { c in
+                        Label { Text(c.displayName) } icon: { Image(systemName: "circle.fill").foregroundStyle(c.color) }
+                            .tag(c)
+                    }
+                }
+                .disabled(statusLight == .powerOnly)
+            } header: {
+                Text("Sidebar")
+            } footer: {
+                Text("Green is the ATX power LED. The USB light shows a machine's USB port is powered, a sign it's on even without ATX wiring. Behind a PiKVM Switch it's known for every port.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("USB KVMs") {
                 Toggle("Add Openterface KVMs when they're plugged in", isOn: $autoAddUSB)
                     .onChange(of: autoAddUSB) { _, on in if on { model.refreshUSB() } }

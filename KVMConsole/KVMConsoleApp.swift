@@ -70,6 +70,8 @@ struct AppCommands: Commands {
             Divider()
             Button("Reconnect Video") { model.frontConsole?.reconnect() }
                 .keyboardShortcut("r", modifiers: [.control, .command])
+            Button("Reset HID") { model.frontConsole?.resetHID() }
+                .keyboardShortcut("h", modifiers: [.control, .command])
         }
         CommandGroup(after: .toolbar) {
             Toggle("Auto-Hide Toolbar in Full Screen", isOn: $hideToolbarInFullScreen)

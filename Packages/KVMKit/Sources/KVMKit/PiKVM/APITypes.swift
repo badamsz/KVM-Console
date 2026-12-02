@@ -83,8 +83,43 @@ public struct HIDState: Decodable, Sendable, Hashable {
         public let online: Bool?
         public let outputs: Outputs?
     }
+    public struct Keyboard: Decodable, Sendable, Hashable {
+        public let online: Bool?
+    }
     public let online: Bool?
+    /// kvmd is busy with the HID (for example while it resets it).
+    public let busy: Bool?
+    /// Whether the remote machine has the PiKVM's USB connected and set up,
+    /// on kvmd versions that can tell (OTG only); nil when unknown.
+    public let connected: Bool?
+    public let keyboard: Keyboard?
     public let mouse: Mouse?
+
+    /// How well keyboard and mouse input reach the remote machine.
+    public enum Health: Sendable, Hashable {
+        /// Keyboard and mouse are both online.
+        case working
+        /// kvmd is resetting or otherwise busy with the HID.
+        case busy
+        /// One of the keyboard or mouse is offline.
+        case partial(keyboard: Bool, mouse: Bool)
+        /// The remote machine isn't talking to the PiKVM's USB (off, asleep,
+        /// or the cable is unplugged).
+        case noHost
+        /// The HID is offline.
+        case offline
+    }
+
+    public var health: Health {
+        if busy == true { return .busy }
+        if online == false { return connected == false ? .noHost : .offline }
+        if connected == false { return .noHost }
+        let keyboardOnline = keyboard?.online ?? true
+        let mouseOnline = mouse?.online ?? true
+        if keyboardOnline && mouseOnline { return .working }
+        if !keyboardOnline && !mouseOnline { return .offline }
+        return .partial(keyboard: keyboardOnline, mouse: mouseOnline)
+    }
 
     public var activeMouseMode: MouseMode? {
         if let active = mouse?.outputs?.active, let mode = MouseMode(kvmdMouseOutput: active) { return mode }
@@ -345,6 +380,12 @@ public struct SwitchState: Sendable, Hashable {
     public let atxBusy: [Bool]?
     /// Per-port beacon lights (the blinking "find me" light on the Switch).
     public let beacons: [Bool]?
+    /// Per port: whether the machine's USB port is powered (the Switch senses
+    /// its 5 V line). A good sign the machine is on, for every port, active
+    /// or not, even without ATX wiring. Nil on kvmd versions without it.
+    public let usbLinks: [Bool]?
+    /// Per port: whether the machine's HDMI output is powered (5 V sense).
+    public let videoLinks: [Bool]?
     /// The EDIDs stored on the Switch, the default first.
     public let edids: [SwitchEDID]
     /// The Switch's default ATX click delays, which a port uses unless it has its own.
@@ -409,7 +450,10 @@ extension SwitchState: Decodable {
             let busy: [Bool]?
         }
         struct Beacons: Decodable { let ports: [Bool]? }
+        struct Links: Decodable { let links: [Bool]? }
         let model: Model?
+        let usb: Links?
+        let video: Links?
         let summary: Summary?
         let atx: ATX?
         let beacons: Beacons?
@@ -452,6 +496,8 @@ extension SwitchState: Decodable {
         hddLEDs = raw.atx?.leds?.hdd
         atxBusy = raw.atx?.busy
         beacons = raw.beacons?.ports
+        usbLinks = raw.usb?.links
+        videoLinks = raw.video?.links
     }
 }
 

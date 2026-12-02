@@ -265,7 +265,12 @@ final class AppModel {
 
     func update(_ deviceID: UUID, _ change: (inout Device) -> Void) {
         guard let i = devices.firstIndex(where: { $0.id == deviceID }) else { return }
-        change(&devices[i])
+        var updated = devices[i]
+        change(&updated)
+        // Leave the list alone when nothing changed: assigning it redraws the
+        // sidebar and every window that reads it, and saving writes the file.
+        guard updated != devices[i] else { return }
+        devices[i] = updated
         persist()
     }
 

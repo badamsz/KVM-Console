@@ -12,6 +12,7 @@ struct TargetDetailView: View {
     @State private var showingMedia = false
     @State private var showingPortSettings = false
     @State private var showingEDIDs = false
+    @AppStorage(StatusLightPreferences.usbColorKey) private var usbLightColor: StatusLightColor = .blue
 
     var body: some View {
         let session = model.session(for: device.id)
@@ -100,6 +101,20 @@ struct TargetDetailView: View {
                     Text("Relative mode isn't enabled on this PiKVM. Turn on the alternate mouse in kvmd's OTG settings.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                if let health = session.hid?.health {
+                    LabeledContent("Keyboard and mouse") {
+                        HStack {
+                            HIDStatusIcon(health: health)
+                            Text(health.title)
+                            if session.canResetHID {
+                                Button("Reset HID") { run { try await session.resetHID() } }
+                                    .disabled(session.resettingHID)
+                                    .help("Releases stuck keys and restarts the PiKVM's keyboard and mouse")
+                            }
+                        }
+                    }
+                    .help(health.detail)
+                }
                 Button {
                     openWindow(value: TargetSelection(deviceID: device.id, targetID: target.id))
                 } label: {
@@ -126,6 +141,15 @@ struct TargetDetailView: View {
             }
 
             Section("Power") {
+                if let usb = session.usbLink(for: target) {
+                    LabeledContent("USB") {
+                        HStack {
+                            StatusLight(on: usb, color: usbLightColor.color)
+                            Text(usb ? "Connected" : "Not connected")
+                        }
+                    }
+                    .help("Whether the machine's USB port is powered, a sign it's on even without ATX wiring")
+                }
                 if let leds = session.leds(for: target) {
                     LabeledContent("Power LED") { StatusLight(on: leds.power, color: .green) }
                     LabeledContent("HDD LED") { StatusLight(on: leds.hdd, color: .orange) }

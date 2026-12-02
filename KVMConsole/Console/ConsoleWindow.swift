@@ -45,12 +45,20 @@ private struct ConsoleContent: View {
         ZStack {
             ConsoleVideoView(model: model, frame: model.frame, liveView: model.webRTCView, videoSize: model.videoSize,
                              mouseMode: model.mouseMode, captured: model.mouseCaptured,
+                             onInactivePort: model.onInactivePort,
                              autoHideToolbar: hideToolbarInFullScreen)
                 .powerConfirmation($pendingPower, machine: model.target?.name ?? "this machine") { command in
                     runPower(session) { try await command.perform(on: session, for: $0) }
                 }
-            overlay
+            if model.onInactivePort, let target = model.target {
+                InactivePortCover(session: session, target: target)
+            } else {
+                overlay
+            }
             pasteStatus
+        }
+        .onChange(of: model.onInactivePort, initial: true) { _, inactive in
+            model.inactivePortChanged(inactive)
         }
         .confirmationDialog(
             "Type \(model.pendingPaste?.count ?? 0) characters on \(model.target?.name ?? "the remote machine")?",
@@ -122,6 +130,25 @@ private struct ConsoleContent: View {
                     }
                     .disabled(powerActionRunning || session.atxBusy(for: target))
                     .help("Power controls for this machine")
+                }
+
+                if let health = session.hid?.health {
+                    Menu {
+                        Text(health.title)
+                        Text(health.detail)
+                        if session.canResetHID {
+                            Divider()
+                            Button("Reset HID") { model.resetHID() }
+                                .disabled(session.resettingHID)
+                        }
+                    } label: {
+                        Label {
+                            Text("Keyboard and Mouse")
+                        } icon: {
+                            HIDStatusIcon(health: health)
+                        }
+                    }
+                    .help(health.title)
                 }
 
                 if model.canChooseVideoMode {
@@ -345,5 +372,59 @@ private struct ConsoleContent: View {
                 .padding(.bottom, 16)
         }
         .allowsHitTesting(false)
+    }
+}
+
+/// Covers the video while the PiKVM Switch shows another port: the picture,
+/// sound, keyboard and mouse all belong to that port's machine. The stream
+/// stays connected underneath, so switching back is instant.
+private struct InactivePortCover: View {
+    @Environment(AppModel.self) private var app
+    let session: DeviceSession
+    let target: Target
+    @State private var switching = false
+
+    var body: some View {
+        let active = session.activeTarget(besides: target)
+        ZStack {
+            Color.black.opacity(0.88)
+            VStack(spacing: 12) {
+                Image(systemName: "rectangle.on.rectangle.slash").font(.largeTitle)
+                Text("\(target.name) isn't the active Switch port")
+                    .font(.headline)
+                Text(detail(active: active))
+                    .font(.callout)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white.opacity(0.75))
+                    .frame(maxWidth: 380)
+                Button {
+                    Task {
+                        switching = true
+                        defer { switching = false }
+                        do { try await session.activate(target) } catch { app.lastError = error.localizedDescription }
+                    }
+                } label: {
+                    if switching || session.switchingTo == target.id {
+                        ProgressView().controlSize(.small).padding(.horizontal, 30)
+                    } else {
+                        Text("Switch to This Port")
+                    }
+                }
+                .controlSize(.large)
+                .keyboardShortcut(.defaultAction)
+                .disabled(switching || session.switchingTo != nil)
+            }
+            .foregroundStyle(.white)
+            .padding(24)
+        }
+        // Keeps clicks from reaching the video (and capturing the mouse).
+        .contentShape(Rectangle())
+        .onTapGesture {}
+    }
+
+    private func detail(active: Target?) -> String {
+        let showing = active.map { "The PiKVM is showing \($0.name), so its video is hidden here." }
+            ?? "No port is active on the Switch, so there is no video for this machine."
+        return showing + " Keyboard and mouse are paused until this port is active."
     }
 }
