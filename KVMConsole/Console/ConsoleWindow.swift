@@ -45,6 +45,7 @@ private struct ConsoleContent: View {
         ZStack {
             ConsoleVideoView(model: model, frame: model.frame, liveView: model.webRTCView, videoSize: model.videoSize,
                              mouseMode: model.mouseMode, captured: model.mouseCaptured,
+                             onInactivePort: model.onInactivePort,
                              autoHideToolbar: hideToolbarInFullScreen)
                 .powerConfirmation($pendingPower, machine: model.target?.name ?? "this machine") { command in
                     runPower(session) { try await command.perform(on: session, for: $0) }
